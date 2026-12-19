@@ -1,0 +1,43 @@
+{
+  "place": "bottom",
+  "size": 32,
+  "title": "Spotify Mini",
+  "palette": [
+    {
+      "title": "Spotify Mini · Abrir ou fechar",
+      "command": "spotify-mini.abrir"
+    },
+    {
+      "title": "Spotify Mini · Reproduzir ou pausar",
+      "command": "spotify-mini.play"
+    },
+    {
+      "title": "Spotify Mini · Faixa anterior",
+      "command": "spotify-mini.anterior"
+    },
+    {
+      "title": "Spotify Mini · Próxima faixa",
+      "command": "spotify-mini.proxima"
+    },
+    {
+      "title": "Spotify Mini · Diminuir volume",
+      "command": "spotify-mini.menos"
+    },
+    {
+      "title": "Spotify Mini · Aumentar volume",
+      "command": "spotify-mini.mais"
+    },
+    {
+      "title": "Spotify Mini · Salvar faixa no Spotify…",
+      "command": "spotify-mini.salvar"
+    },
+    {
+      "title": "Spotify Mini · Ocultar ou mostrar nomes",
+      "command": "spotify-mini.nomes"
+    },
+    {
+      "title": "Spotify Mini · Ativar ou desativar",
+      "command": "spotify-mini.ativar"
+    }
+  ]
+}

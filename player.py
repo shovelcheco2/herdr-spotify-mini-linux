@@ -1,0 +1,109 @@
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from gi.repository import Gio, GLib
+
+NAME = 'org.mpris.MediaPlayer2.spotify'
+PATH = '/org/mpris/MediaPlayer2'
+PLAYER = 'org.mpris.MediaPlayer2.Player'
+PROPS = 'org.freedesktop.DBus.Properties'
+DATA = Path(__file__).resolve().parents[2] / 'data/spotify-mini'
+
+
+def bus():
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def call(interface, method, signature=None, *args):
+    params = GLib.Variant(signature, args) if signature else None
+    return bus().call_sync(NAME, PATH, interface, method, params, None,
+                           Gio.DBusCallFlags.NO_AUTO_START, 2500, None).unpack()
+
+
+def wait_change():
+    loop = GLib.MainLoop()
+    connection = bus()
+
+    def changed(*args):
+        loop.quit()
+        return False
+
+    for sender, interface, signal, path, arg in [
+        (NAME, PROPS, 'PropertiesChanged', PATH, PLAYER),
+        (NAME, PLAYER, 'Seeked', PATH, None),
+        ('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', None, NAME)
+    ]:
+        connection.signal_subscribe(sender, interface, signal, path, arg,
+                                    Gio.DBusSignalFlags.NONE, changed)
+    GLib.timeout_add_seconds(12, changed)
+    loop.run()
+
+
+def cover(url):
+    match = re.fullmatch(r'https://i\.scdn\.co/image/([a-fA-F0-9]{40,64})', url)
+    if not match:
+        return ''
+    folder = DATA / 'art'
+    path = folder / (match[1] + '.jpg')
+    if not path.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(['curl', '-fsS', '--max-time', '5', '--max-filesize',
+                                 '3000000', url], capture_output=True)
+        if result.returncode or not result.stdout.startswith(b'\xff\xd8'):
+            return ''
+        path.write_bytes(result.stdout)
+        files = [p for p in folder.glob('*.jpg') if re.fullmatch('[a-fA-F0-9]{40,64}', p.stem)]
+        for old in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[8:]:
+            old.unlink(missing_ok=True)
+    return 'data/spotify-mini/art/' + path.name
+
+
+def launch(uri):
+    if not re.fullmatch(r'spotify:(search|collection:playlists|(?:playlist|track|episode):[A-Za-z0-9]{22})', uri):
+        raise ValueError(uri)
+    command = ['spotify', uri] if shutil.which('spotify') else ['xdg-open', uri]
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def run(action):
+    if action.startswith('spotify:'):
+        launch(action)
+        return {}
+    if action.startswith('art:'):
+        return cover(action[4:])
+    if action == 'wait':
+        wait_change()
+    try:
+        state = call(PROPS, 'GetAll', '(s)', PLAYER)[0]
+    except GLib.Error as error:
+        if 'ServiceUnknown' in str(error) or 'NameHasNoOwner' in str(error):
+            return {}
+        raise
+    if action in ('Previous', 'Next', 'PlayPause'):
+        call(PLAYER, action)
+        return {}
+    if action in ('+', '-') or re.fullmatch(r'volume:\d{1,3}', action):
+        volume = (int(action[7:]) / 100 if action.startswith('volume:')
+                  else state['Volume'] + (0.1 if action == '+' else -0.1))
+        call(PROPS, 'Set', '(ssv)', PLAYER, 'Volume', GLib.Variant('d', max(0., min(1., volume))))
+        return {}
+    if action not in ('bar', 'wait'):
+        raise ValueError(action)
+    meta = state.get('Metadata', {})
+    artist = meta.get('xesam:artist', [])
+    url = meta.get('xesam:url') or str(meta.get('mpris:trackid', ''))
+    return dict(active=True, playing=state.get('PlaybackStatus') == 'Playing',
+                title=meta.get('xesam:title', ''), artist=', '.join(artist) if isinstance(artist, list) else artist,
+                album=meta.get('xesam:album', ''), url=url,
+                volume=round(state['Volume'] * 100) if 'Volume' in state else None,
+                position=max(0, state.get('Position', 0)) // 1000000,
+                length=meta.get('mpris:length', 0) // 1000000,
+                art=meta.get('mpris:artUrl', ''))
+
+
+if __name__ == '__main__':
+    print(json.dumps(run(sys.argv[1])))

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+/usr/bin/python3 -B -m unittest
+herdr-app check .
+/usr/bin/python3 -B - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import shutil
+import subprocess
+
+with TemporaryDirectory() as folder:
+    path = Path(folder)
+    for name in ['ui.js', 'mod.json']:
+        shutil.copy(name, path)
+    src = Path('main.js').read_text().replace('this.panel = props()?.overlay;', 'this.panel = "teste";')
+    for mode in ['this.editing = true;', 'this.saving = true;', '']:
+        fixture = """
+        this.song = { active: true, playing: true, volume: 60, title: "Teste",
+          position: 84, length: 334, url: "spotify:track:1234567890123456789012" };
+        this.received = Date.now();
+        """
+        test = src.replace('if (checking()) return;', fixture + mode + 'return;')
+        (path / 'main.js').write_text(test)
+        subprocess.run(['herdr-app', 'check', folder], check=True)
+    isolated = src.replace('const pins = () => shared(pinsKey) || [];',
+                           'let saved = []; const pins = () => saved;')
+    isolated = isolated.replace('setShared(pinsKey, ', 'storePins(')
+    isolated += '\nfunction storePins(items) { saved = items; }\n'
+    form = """
+        this.edit(cx, true);
+        const id = "0123456789ABCDEFGHIJKL";
+        this.name.set_value("Teste");
+        this.link.set_value("spotify:track:" + id);
+        this.save(cx);
+        if (!this.note || !this.editing || pins().length) throw Error("Aceitou faixa");
+        this.link.set_value("https://open.spotify.com/intl-pt/playlist/" + id + "?si=abc");
+        this.name.set_value("   ");
+        this.save(cx);
+        if (!this.editing || pins().length) throw Error("Aceitou nome vazio");
+        this.name.set_value(" Teste ");
+        this.save(cx);
+        if (this.editing || pins()[0].name !== "Teste" || pins()[0].id !== id)
+          throw Error("Falha ao fixar playlist");
+        this.edit(cx, true);
+        this.name.set_value("Outro");
+        this.link.set_value("spotify:playlist:" + id);
+        this.save(cx);
+        if (pins().length !== 1 || pins()[0].name !== "Outro") throw Error("Playlist duplicada");
+        return;
+    """
+    (path / 'main.js').write_text(isolated.replace('if (checking()) return;', form))
+    subprocess.run(['herdr-app', 'check', folder], check=True)
+PY
