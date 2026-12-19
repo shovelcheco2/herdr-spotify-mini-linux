@@ -17,7 +17,7 @@ const itemUri = url => {
 };
 
 async function request(action) {
-  const r = await exec("/usr/bin/python3", [appHome() + "/mods/spotify-mini/player.py", action], { on: null });
+  const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: action.startsWith("web:connect:") ? 220000 : 30000 });
   if (r.code) throw Error(r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -32,6 +32,8 @@ export default class SpotifyMini extends View {
     if (this.panel) {
       this.focus = cx.focus_handle();
       this.focus.focus();
+      this.client = InputState.new({ placeholder: "Client ID do Spotify" });
+      this.client.on("submit", (_, cx) => this.connect(cx));
       this.name = InputState.new({ placeholder: "Nome da playlist" });
       this.link = InputState.new({ placeholder: "Link ou URI do Spotify" });
       this.link.on("submit", (_, cx) => this.save(cx));
@@ -116,7 +118,7 @@ export default class SpotifyMini extends View {
       try {
         await request(action);
         if (play) this.keepFocus(cx, token);
-        if (action.startsWith("spotify:")) return;
+        if (action.startsWith("spotify:") || action === "setup") return;
         await cx.sleep(200);
         this.revision = (this.revision || 0) + 1;
         this.update(cx, await request("bar"));
@@ -248,6 +250,86 @@ export default class SpotifyMini extends View {
     return bar;
   }
 
+  web(cx, action) {
+    if (this.loading) return;
+    this.loading = action;
+    this.webError = "";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        let result = await request("web:" + action);
+        if (result.played) {
+          await cx.sleep(650);
+          result = await request("web:queue");
+        }
+        this.connected = result.connected;
+        this.webError = result.error || "";
+        this.tracks = result.items || [];
+        if (this.connected || action === "disconnect") {
+          this.client.set_value("");
+          this.focus.focus();
+        }
+      } catch {
+        this.webError = "Falha na conexão. Tente novamente.";
+      } finally {
+        this.loading = "";
+        cx.notify();
+      }
+    });
+  }
+
+  connect(cx) {
+    const id = this.client.value().trim();
+    if (/^[a-fA-F0-9]{32}$/.test(id)) this.web(cx, "connect:" + id);
+    else {
+      this.webError = "Informe o Client ID de 32 caracteres.";
+      cx.notify();
+    }
+  }
+
+  queue(section) {
+    section.py(5).gap(3);
+    const header = row().justify_between().child(div().text_size(14).child("Fila do Spotify"));
+    const actions = row().gap(6);
+    if (this.connected && !this.loading) {
+      actions.child(button("reload", "Atualizar", cx => this.web(cx, "queue")).p(5).text_color(green))
+        .child(button("disconnect", "Desconectar", cx => this.web(cx, "disconnect")).p(5));
+    }
+    actions.child(button("pins-tab", "Voltar", cx => {
+      this.inQueue = false;
+      this.focus.focus();
+      cx.notify();
+    }).p(5));
+    section.child(header.child(actions));
+    if (this.loading) {
+      const label = this.loading.startsWith("connect:") ? "Autorize no navegador e volte ao Herdr." :
+        this.loading.startsWith("select:") ? "Iniciando faixa…" : "Aguarde…";
+      return section.child(div().py(10).text_color(muted).child(label));
+    }
+    if (this.webError) section.child(div().text_size(11).text_color("#ffc197").child(this.webError));
+    if (!this.connected) {
+      return section.child(div().text_color(muted).child("Opcional · Spotify Premium e app pessoal"))
+        .child(row().h(30).px(8).rounded(5).bg("#15171a").child(Input.new(this.client).flex_1().text_color(white)))
+        .child(row().justify_between()
+          .child(button("instructions", "Como configurar ↗", cx => this.send(cx, "setup")).p(4))
+          .child(button("connect", "Conectar", cx => this.connect(cx)).rounded(15).px(14).py(5).bg(green).text_color("#101512")));
+    }
+    if (this.webError) return section;
+    if (!this.tracks.length) return section.child(div().text_color(muted).child("Fila vazia. Toque uma música e atualize."));
+    section.child(div().text_size(11).text_color(muted).child("Tocar no dispositivo ativo pode alterar a ordem da fila."));
+    const list = v_flex().id("queue").flex_1().min_h(0).overflow_y_scrollbar();
+    this.tracks.forEach(({ title, artist, seconds, uri }, i) => {
+      const line = row().gap(8).child(div().w(22).text_color(muted).child(String(i + 1)))
+        .child(v_flex().w(322).child(div().truncate().child(title))
+          .child(div().truncate().text_size(11).text_color(muted).child(artist)))
+        .child(div().text_size(11).text_color(muted).child(clock(seconds)));
+      list.child(uri ? button("track-" + i, line, cx => this.web(cx, "select:" + uri),
+        "Tocar no dispositivo ativo").h(36).flex_shrink_0().justify_start().px(3) :
+        line.h(36).flex_shrink_0().px(3).text_color(muted));
+    });
+    return section.child(list);
+  }
+
   playlists() {
     const section = v_flex().flex_1().min_h(0).px(18).py(10).gap(6);
     if (this.saving) {
@@ -259,7 +341,14 @@ export default class SpotifyMini extends View {
       else section.child("Selecione uma faixa no Spotify.");
       return section;
     }
-    section.child(row().justify_between().child(div().text_size(14).child("Playlists fixadas"))
+    if (this.inQueue) return this.queue(section);
+    const tabs = row().gap(14).child(div().text_size(14).child("Playlists fixadas"));
+    if (!this.editing) tabs.child(button("queue-tab", "Fila", cx => {
+      this.inQueue = true;
+      this.web(cx, "queue");
+      cx.notify();
+    }, "Ver próximas músicas").px(9).py(5).text_color(green).bg("#19372c"));
+    section.child(row().justify_between().child(tabs)
       .child(button("edit", this.editing ? "Cancelar" : "+ Fixar", cx => this.edit(cx, !this.editing)).p(5)));
     if (this.editing) {
       for (const input of [this.name, this.link]) section.child(row().h(31).px(8).rounded(5).bg("#15171a")
@@ -293,7 +382,7 @@ export default class SpotifyMini extends View {
       .child(button("library", "Músicas curtidas ↗", cx => this.send(cx, "spotify:collection:tracks")).p(5));
     return v_flex().size_full().text_color(white).text_size(12.5).bg("#252629").track_focus(this.focus)
       .on_key_down((event, cx) => {
-        if (!this.editing && shortcuts[event.keystroke]) this.command(cx, shortcuts[event.keystroke]);
+        if (!this.editing && !(this.inQueue && !this.connected) && shortcuts[event.keystroke]) this.command(cx, shortcuts[event.keystroke]);
       }).child(header).child(this.details()).child(this.transport()).child(this.playlists()).child(footer);
   }
 }

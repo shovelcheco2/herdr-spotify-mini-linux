@@ -10,6 +10,8 @@ Adaptação não oficial para Linux do [Spotify Mini](https://github.com/stefano
 
 Controle o Spotify Desktop pela barra inferior do Herdr. Esta implementação independente usa MPRIS e D-Bus no Linux. A versão original funciona no macOS.
 
+Os controles básicos dispensam login adicional. Com Spotify Premium, você pode [ver a fila e escolher uma música](#fila-opcional) dentro do Herdr.
+
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
 - Veja música, artista, álbum, capa e duração
@@ -57,6 +59,25 @@ Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salva
 
 Se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
 
+### Fila opcional
+
+A aba **Fila** mostra as próximas músicas da conta, com artista e duração. O Spotify Desktop continua funcionando pelo MPRIS mesmo que você nunca conecte a conta ao mod.
+
+![Fila do Spotify no Herdr com três faixas, duração e controles para atualizar e desconectar](docs/fila.png)
+
+Para usar a fila, você precisa de Spotify Premium, navegador, cofre de senhas compatível com Secret Service e libsecret para Python (`gir1.2-secret-1` no Ubuntu). Cada pessoa configura seu próprio [app pessoal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+
+1. Abra o [painel de desenvolvedores do Spotify](https://developer.spotify.com/dashboard) e crie um app para a Web API.
+2. Em **Redirect URIs**, cadastre exatamente `http://127.0.0.1:43821/callback` e salve.
+3. Copie o **Client ID** do app. Guarde o **Client Secret** em particular. O mod só precisa do ID.
+4. No Herdr, abra **Spotify Mini → Fila**, cole o ID e clique em **Conectar**. Autorize no navegador e volte ao Herdr em até três minutos.
+
+Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Os controles na parte superior continuam ligados ao Spotify local.
+
+**Clicar em uma música inicia essa faixa no dispositivo ativo da conta**, que pode ser outro aparelho. Isso pode substituir a sequência atual. A API não garante um salto que preserve o restante da fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
+
+Para apagar o acesso salvo no computador, use **Fila → Desconectar** antes de remover o mod. Para revogar a autorização no Spotify, acesse [Aplicativos da conta](https://www.spotify.com/account/apps/). Se o acesso expirar, conecte novamente.
+
 ### Atalhos do Spotify
 
 **Músicas curtidas** abre a coleção de faixas que você curtiu. Para ver suas playlists, selecione a janela do Spotify e pressione **Alt + Shift + 1**. Consulte os [atalhos do Spotify](https://support.spotify.com/us/article/keyboard-shortcuts/).
@@ -67,7 +88,9 @@ O MPRIS não informa se uma música está curtida. O coração abre um menu para
 
 ## Dados
 
-O mod lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. O mod não pede senha ou token.
+O mod lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
+
+A fila opcional usa OAuth com PKCE e as permissões `user-read-playback-state` e `user-modify-playback-state`. O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória. O mod se comunica diretamente com o Spotify.
 
 ## Desenvolvimento
 
@@ -79,7 +102,7 @@ Desenvolvido com auxílio de ferramentas de IA.
 
 A interface e as funções seguem o [Spotify Mini do Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools), de Stefano Ginella, distribuído sob [Apache 2.0](https://github.com/stefanoginella/herdr-powertools/blob/main/LICENSE). A integração Linux usa MPRIS e PyGObject. Os controles e ícones foram implementados para esta versão. Consulte [NOTICE](NOTICE).
 
-As capturas mostram o mod rodando no Herdr com dados fictícios via MPRIS e o ícone de disco do próprio mod. Nenhuma capa ou gravação de terceiros foi usada.
+As capturas mostram o mod rodando no Herdr com dados fictícios de MPRIS e Web API e o ícone de disco do próprio mod. Nenhuma capa ou gravação de terceiros foi usada.
 
 Spotify é uma marca da Spotify AB. Este projeto é independente e não tem vínculo oficial com o Spotify ou o Herdr Power Tools.
 

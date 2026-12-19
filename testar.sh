@@ -14,7 +14,12 @@ with TemporaryDirectory() as folder:
     for name in ['ui.js', 'mod.json']:
         shutil.copy(name, path)
     src = Path('main.js').read_text().replace('this.panel = props()?.overlay;', 'this.panel = "teste";')
-    for mode in ['this.editing = true;', 'this.saving = true;', '']:
+    queue = """
+        this.inQueue = this.connected = true;
+        this.tracks = [{title: "Teste", artist: "Artista", seconds: 100,
+                        uri: "spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}];
+    """
+    for mode in ['this.inQueue = true;', queue, 'this.editing = true;', 'this.saving = true;', '']:
         fixture = """
         this.song = { active: true, playing: true, volume: 60, title: "Teste",
           position: 84, length: 334, url: "spotify:track:1234567890123456789012" };

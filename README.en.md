@@ -10,6 +10,8 @@ An unofficial Linux port of [Spotify Mini](https://github.com/stefanoginella/her
 
 Control Spotify Desktop from the bottom bar in Herdr. The original runs on macOS. This independent implementation uses MPRIS over D-Bus on Linux. The interface is in Brazilian Portuguese.
 
+The basic controls need no extra sign-in. Connect Spotify Premium to [view the queue and play a track](#optional-queue) inside Herdr.
+
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
 - See the current track, artist, album, cover and playback progress
@@ -57,6 +59,25 @@ Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving 
 
 If Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
 
+### Optional queue
+
+**Fila** shows upcoming music on your account, with artists and durations. Local Spotify Desktop controls work over MPRIS even if you never connect an account to the mod.
+
+![Herdr showing three upcoming Spotify tracks, durations, refresh and disconnect controls](docs/fila.png)
+
+The queue requires Spotify Premium, a browser, a Secret Service keyring and the libsecret Python bindings (`gir1.2-secret-1` on Ubuntu). Each user sets up their own [personal app](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app for the Web API.
+2. Add `http://127.0.0.1:43821/callback` exactly as written under **Redirect URIs** and save.
+3. Copy the **Client ID**. Keep the **Client Secret** private. The mod only needs the ID.
+4. In Herdr, open **Spotify Mini → Fila**, paste the ID and click **Conectar**. Approve in the browser and return to Herdr within three minutes.
+
+Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. The top controls still operate the local desktop client.
+
+**Clicking a track starts it on the account’s active device**, which may be another device. This can replace the current playback sequence. The API does not guarantee a jump that preserves the rest of the queue. Episodes, local files and unavailable items are view-only.
+
+To remove the stored authorization from your computer, choose **Fila → Desconectar** before uninstalling. To revoke access on Spotify, open [Account apps](https://www.spotify.com/account/apps/). Reconnect if authorization expires.
+
 ### Spotify shortcuts
 
 **Músicas curtidas** opens Liked Songs. To see your playlists, focus Spotify and press **Alt + Shift + 1**. See [Spotify keyboard shortcuts](https://support.spotify.com/us/article/keyboard-shortcuts/).
@@ -67,7 +88,9 @@ MPRIS does not expose liked status. Use the heart menu to open a track and save 
 
 ## Data
 
-The mod reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. No password or token is required.
+The mod reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
+
+The optional queue uses OAuth with PKCE and the permissions `user-read-playback-state` and `user-modify-playback-state`. The Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. The mod contacts Spotify directly.
 
 ## Development
 
@@ -79,7 +102,7 @@ Developed with assistance from AI tools.
 
 The interface and features follow Stefano Ginella's [Spotify Mini](https://github.com/stefanoginella/herdr-powertools), licensed under [Apache 2.0](https://github.com/stefanoginella/herdr-powertools/blob/main/LICENSE). The Linux integration uses MPRIS and PyGObject. Controls and icons were implemented for this version. See [NOTICE](NOTICE).
 
-Screenshots show Herdr running the mod with fictional MPRIS data and the built-in record icon. No third-party artwork or audio was used.
+Screenshots show Herdr running the mod with fictional MPRIS and Web API data and the built-in record icon. No third-party artwork or audio was used.
 
 Spotify is a trademark of Spotify AB. This project is independent of Spotify and Herdr Power Tools.
 

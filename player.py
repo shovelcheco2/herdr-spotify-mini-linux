@@ -105,6 +105,12 @@ def minimize_active(window, pid):
 
 
 def run(action):
+    if action == 'setup':
+        Gio.AppInfo.launch_default_for_uri('https://github.com/shovelcheco2/herdr-spotify-mini-linux#fila-opcional', None)
+        return {}
+    if action.startswith('web:'):
+        from spotify_web import run as web
+        return web(action[4:])
     if action == 'minimize-spotify':
         minimize_spotify()
         return {}

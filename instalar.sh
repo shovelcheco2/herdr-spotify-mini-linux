@@ -27,7 +27,7 @@ fi
 herdr-app check .
 mkdir -p "$dest/icons"
 cp icons/*.svg "$dest/icons/"
-cp player.py ui.js LICENSE NOTICE "$dest/"
+cp player.py spotify_web.py ui.js LICENSE NOTICE "$dest/"
 cp mod.json main.js "$dest/"
 /usr/bin/python3 atalhos.py "$base/keys.json"
 echo "Spotify Mini instalado. Adicione o bloco spotify-mini ao layout do Herdr se a barra não aparecer."
