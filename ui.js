@@ -29,7 +29,7 @@ export function slider(state) {
     SliderTrack.new(state).flex().items_center().h(26).w_full().child(
       SliderIndicator.new(state).relative().w_full().h(4).rounded(2).bg("#3b4b44")
         .range_style(fill => fill.rounded(2).bg(green))
-        .child(SliderThumb.new(state).size(12).rounded(6).bg(white).ml(-6))));
+        .child(SliderThumb.new(state).size(12).rounded(6).bg(white).ml(-6).mt(-4))));
 }
 
 export class Marquee {
