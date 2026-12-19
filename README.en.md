@@ -53,7 +53,9 @@ Click the equalizer or track title to open the panel. Search for Spotify Mini in
 
 ### Playlists
 
-Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist without leaving Herdr. Right-click to open it in Spotify or click **−** to unpin it. If Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
+Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist. Right-click to open it in Spotify or click **−** to unpin it. If Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
+
+If Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
 
 ### Spotify shortcuts
 

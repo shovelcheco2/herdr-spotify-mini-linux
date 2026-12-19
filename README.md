@@ -53,7 +53,9 @@ Clique no equalizador ou no título para abrir o painel. A barra mostra os contr
 
 ### Playlists
 
-Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist sem sair do Herdr. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
+Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
+
+Se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
 
 ### Atalhos do Spotify
 

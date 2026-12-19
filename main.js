@@ -59,6 +59,7 @@ export default class SpotifyMini extends View {
   }
 
   async close() {
+    this.pendingPlay = null;
     if (this.panel && shared(panelKey) === this.panel) setShared(panelKey, null);
   }
 
@@ -108,15 +109,33 @@ export default class SpotifyMini extends View {
 
   send(cx, action) {
     this.note = "";
+    const play = action.startsWith("play:") && this.song.active && window()?.active;
+    const token = play ? {} : null;
+    this.pendingPlay = token;
     cx.spawn(async cx => {
       try {
         await request(action);
+        if (play) this.keepFocus(cx, token);
         if (action.startsWith("spotify:")) return;
         await cx.sleep(200);
         this.revision = (this.revision || 0) + 1;
         this.update(cx, await request("bar"));
       } catch {
         notify({ title: "Spotify Mini", body: "O Spotify não respondeu ao comando.", level: "error" });
+      }
+    });
+  }
+
+  keepFocus(cx, token) {
+    cx.spawn(async cx => {
+      for (let i = 0; i < 25 && this.pendingPlay === token; i++) {
+        if (!window()?.active) {
+          try {
+            await request("minimize-spotify");
+          } catch {}
+          return;
+        }
+        await cx.sleep(50);
       }
     });
   }

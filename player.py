@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -73,7 +74,40 @@ def unavailable(error):
     return 'ServiceUnknown' in str(error) or 'NameHasNoOwner' in str(error)
 
 
+def minimize_spotify():
+    if not os.environ.get('DISPLAY'):
+        return
+    os.environ['GDK_BACKEND'] = 'x11'
+    import gi
+    try:
+        gi.require_version('Wnck', '3.0')
+        gi.require_version('Gdk', '3.0')
+        from gi.repository import Gdk, Wnck
+    except (ValueError, ImportError):
+        return
+    if not Gdk.Display.get_default():
+        return
+    pid, = bus().call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
+                           'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                           GLib.Variant('(s)', (NAME,)), None, Gio.DBusCallFlags.NONE,
+                           300, None).unpack()
+    screen = Wnck.Screen.get_default()
+    screen.force_update()
+    if minimize_active(screen.get_active_window(), pid):
+        Gdk.flush()
+
+
+def minimize_active(window, pid):
+    if window and window.get_pid() == pid and window.get_class_group_name() == 'Spotify':
+        window.minimize()
+        return True
+    return False
+
+
 def run(action):
+    if action == 'minimize-spotify':
+        minimize_spotify()
+        return {}
     if action.startswith('play:'):
         if not re.fullmatch(r'play:playlist:[A-Za-z0-9]{22}', action):
             raise ValueError(action)

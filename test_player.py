@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from atalhos import configure
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import player
 
@@ -68,6 +68,19 @@ class PlayerTests(unittest.TestCase):
         with self.assertRaises(player.GLib.Error):
             player.run('play:' + playlist)
         self.assertEqual(launch.call_count, 1)
+
+    def test_minimize_only_active_spotify(self):
+        window = Mock()
+        window.get_pid.return_value = 42
+        window.get_class_group_name.return_value = 'Spotify'
+        self.assertFalse(player.minimize_active(None, 42))
+        self.assertFalse(player.minimize_active(window, 41))
+        window.get_class_group_name.return_value = 'Other'
+        self.assertFalse(player.minimize_active(window, 42))
+        window.minimize.assert_not_called()
+        window.get_class_group_name.return_value = 'Spotify'
+        self.assertTrue(player.minimize_active(window, 42))
+        window.minimize.assert_called_once_with()
 
     def test_cover(self):
         self.assertEqual(player.cover('file:///tmp/x'), '')
