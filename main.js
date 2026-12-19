@@ -269,7 +269,7 @@ export default class SpotifyMini extends View {
       .child(button("close", "×", () => closeOverlay(this.panel), "Fechar").size(23));
     const footer = row().justify_between().h(38).border_t(1).border_color("#404145").px(13)
       .child(button("search", "Buscar no Spotify ↗", cx => this.send(cx, "spotify:search")).p(5))
-      .child(button("library", "Minhas playlists ↗", cx => this.send(cx, "spotify:collection:playlists")).p(5));
+      .child(button("library", "Músicas curtidas ↗", cx => this.send(cx, "spotify:collection:tracks")).p(5));
     return v_flex().size_full().text_color(white).text_size(12.5).bg("#252629").track_focus(this.focus)
       .on_key_down((event, cx) => {
         if (!this.editing && shortcuts[event.keystroke]) this.command(cx, shortcuts[event.keystroke]);

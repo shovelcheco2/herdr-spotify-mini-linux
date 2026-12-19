@@ -36,11 +36,11 @@ class PlayerTests(unittest.TestCase):
 
     @patch('player.subprocess.Popen')
     def test_links(self, popen):
-        for bad in ['spotify:playlist:x', 'spotify:track:../', 'spotify:search;']:
+        for bad in ['spotify:collection:playlists', 'spotify:playlist:x', 'spotify:track:../', 'spotify:search;']:
             with self.assertRaises(ValueError):
                 player.launch(bad)
         popen.assert_not_called()
-        for uri in ['spotify:search', 'spotify:collection:playlists', 'spotify:playlist:' + 'a' * 22]:
+        for uri in ['spotify:search', 'spotify:collection:tracks', 'spotify:playlist:' + 'a' * 22]:
             player.launch(uri)
             self.assertEqual(popen.call_args.args[0][-1], uri)
 

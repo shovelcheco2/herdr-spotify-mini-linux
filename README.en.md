@@ -10,12 +10,16 @@ An unofficial Linux port of [Spotify Mini](https://github.com/stefanoginella/her
 
 Control Spotify Desktop from the bottom bar in Herdr. The original runs on macOS. This independent implementation uses MPRIS over D-Bus on Linux. The interface is in Brazilian Portuguese.
 
-<!-- Screenshot pending in docs/janela.png -->
+![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
 - See the current track, artist, album, cover and playback progress
 - Pause playback, skip tracks and adjust volume
 - Pin playlists under custom names
 - Hide track names in the bar while sharing your screen
+
+| Playing | Paused |
+| --- | --- |
+| ![Bar with pause button](docs/barra.png) | ![Bar with play button](docs/pausa.png) |
 
 ## Installation
 
@@ -51,9 +55,13 @@ Click the equalizer or track title to open the panel. Search for Spotify Mini in
 
 Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click its name to open it or **−** to unpin it.
 
+### Spotify shortcuts
+
+**Músicas curtidas** opens Liked Songs. To see your playlists, focus Spotify and press **Alt + Shift + 1**. See [Spotify keyboard shortcuts](https://support.spotify.com/us/article/keyboard-shortcuts/).
+
 ### Limitations
 
-MPRIS does not expose liked status. Use the heart menu to open a track and save it in Spotify. Search and library links depend on the client's URI support.
+MPRIS does not expose liked status. Use the heart menu to open a track and save it in Spotify. Search and Liked Songs links depend on the client's URI support.
 
 ## Data
 
@@ -68,6 +76,8 @@ Run `herdr-app check .` without installing, then `./testar.sh` for tests. Inspec
 Developed with assistance from AI tools.
 
 The interface and features follow Stefano Ginella's [Spotify Mini](https://github.com/stefanoginella/herdr-powertools), licensed under [Apache 2.0](https://github.com/stefanoginella/herdr-powertools/blob/main/LICENSE). The Linux integration uses MPRIS and PyGObject. Controls and icons were implemented for this version. See [NOTICE](NOTICE).
+
+Screenshots show Herdr running the mod with fictional MPRIS data and the built-in record icon. No third-party artwork or audio was used.
 
 Spotify is a trademark of Spotify AB. This project is independent of Spotify and Herdr Power Tools.
 

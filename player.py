@@ -62,7 +62,7 @@ def cover(url):
 
 
 def launch(uri):
-    if not re.fullmatch(r'spotify:(search|collection:playlists|(?:playlist|track|episode):[A-Za-z0-9]{22})', uri):
+    if not re.fullmatch(r'spotify:(search|collection:tracks|(?:playlist|track|episode):[A-Za-z0-9]{22})', uri):
         raise ValueError(uri)
     command = ['spotify', uri] if shutil.which('spotify') else ['xdg-open', uri]
     subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

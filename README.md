@@ -10,12 +10,16 @@ Adaptação não oficial para Linux do [Spotify Mini](https://github.com/stefano
 
 Controle o Spotify Desktop pela barra inferior do Herdr. Esta implementação independente usa MPRIS e D-Bus no Linux. A versão original funciona no macOS.
 
-<!-- Captura principal pendente em docs/janela.png -->
+![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
 - Veja música, artista, álbum, capa e duração
 - Pause, mude de faixa e ajuste o volume
 - Fixe playlists com um nome à sua escolha
 - Oculte o nome da faixa na barra ao compartilhar a tela
+
+| Tocando | Em pausa |
+| --- | --- |
+| ![Barra com botão de pausa](docs/barra.png) | ![Barra com botão de reprodução](docs/pausa.png) |
 
 ## Instalação
 
@@ -51,9 +55,13 @@ Clique no equalizador ou no título para abrir o painel. A barra mostra os contr
 
 Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para abrir no Spotify ou em **−** para desafixar.
 
+### Atalhos do Spotify
+
+**Músicas curtidas** abre a coleção de faixas que você curtiu. Para ver suas playlists, selecione a janela do Spotify e pressione **Alt + Shift + 1**. Consulte os [atalhos do Spotify](https://support.spotify.com/us/article/keyboard-shortcuts/).
+
 ### Limitações
 
-O MPRIS não informa se uma música está curtida. O coração abre um menu para ir à faixa e salvar no Spotify. Os links de busca e biblioteca dependem do suporte do cliente instalado a URIs do Spotify.
+O MPRIS não informa se uma música está curtida. O coração abre um menu para ir à faixa e salvar no Spotify. Os links de busca e músicas curtidas dependem do suporte do cliente instalado a URIs do Spotify.
 
 ## Dados
 
@@ -68,6 +76,8 @@ Valide o mod sem instalar com `herdr-app check .`. Rode `./testar.sh` na raiz. P
 Desenvolvido com auxílio de ferramentas de IA.
 
 A interface e as funções seguem o [Spotify Mini do Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools), de Stefano Ginella, distribuído sob [Apache 2.0](https://github.com/stefanoginella/herdr-powertools/blob/main/LICENSE). A integração Linux usa MPRIS e PyGObject. Os controles e ícones foram implementados para esta versão. Consulte [NOTICE](NOTICE).
+
+As capturas mostram o mod rodando no Herdr com dados fictícios via MPRIS e o ícone de disco do próprio mod. Nenhuma capa ou gravação de terceiros foi usada.
 
 Spotify é uma marca da Spotify AB. Este projeto é independente e não tem vínculo oficial com o Spotify ou o Herdr Power Tools.
 
