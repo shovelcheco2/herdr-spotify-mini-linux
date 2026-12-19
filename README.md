@@ -128,6 +128,16 @@ O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória.
 
 Rode `./testar.sh` na raiz para validar o mod sem instalar. O script executa as verificações sem abrir janelas na dock. Para consultar os dados que o Spotify fornece, use `/usr/bin/python3 player.py bar`. Após uma alteração, rode `./instalar.sh` para atualizar a cópia do Herdr e confira `herdr-app status`.
 
+### Engrenagem na dock do GNOME
+
+Ao executar `herdr-app check .` diretamente, pode aparecer por um instante uma engrenagem com o nome **Desconhecido** na dock. Várias verificações seguidas podem fazer o ícone piscar.
+
+Desde a [versão 0.3.0](https://github.com/shovelcheco2/herdr-spotify-mini-linux/releases/tag/v0.3.0), `./testar.sh` e `./instalar.sh` executam essas verificações sem abrir janelas. Para verificar o mod uma única vez, use
+
+```bash
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOP_STARTUP_ID -u XDG_ACTIVATION_TOKEN herdr-app check .
+```
+
 ## Créditos
 
 Desenvolvido com auxílio de ferramentas de IA.

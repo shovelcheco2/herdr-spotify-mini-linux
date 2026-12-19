@@ -128,6 +128,16 @@ The Client ID and tokens are stored in the Linux keyring. Queue contents stay in
 
 Run `./testar.sh` to validate the mod without installing it. Checks run without opening windows in the dock. Inspect playback with `/usr/bin/python3 player.py bar`. After changes, run `./instalar.sh` and check `herdr-app status`.
 
+### Brief gear icon in the GNOME dock
+
+Running `herdr-app check .` directly can briefly show a gear labeled **Unknown** in the dock. Running several checks in a row can make it flash repeatedly.
+
+Since [0.3.0](https://github.com/shovelcheco2/herdr-spotify-mini-linux/releases/tag/v0.3.0), `./testar.sh` and `./instalar.sh` run these checks without a graphical display. For a single check, run
+
+```bash
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOP_STARTUP_ID -u XDG_ACTIVATION_TOKEN herdr-app check .
+```
+
 ## Credits
 
 Developed with assistance from AI tools.
