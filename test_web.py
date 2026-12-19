@@ -47,6 +47,52 @@ class QueueTests(unittest.TestCase):
         self.assertEqual((request.method, request.full_url), ('PUT', web.PLAYER + '/play'))
         self.assertEqual(json.loads(request.data), {'uris': [self.uri]})
 
+    def test_search_and_history(self):
+        song = dict(name='Luz', uri=self.uri)
+        self.fetch.return_value = dict(tracks=dict(items=[song]))
+        self.assertEqual(web.run('search:Sol & Lua: ao vivo')['items'][0]['uri'], self.uri)
+        params = parse_qs(urlsplit(self.fetch.call_args.args[0].full_url).query)
+        self.assertEqual(params, dict(type=['track'], limit=['10'], q=['Sol & Lua: ao vivo']))
+        self.fetch.return_value = dict(items=[dict(track=song)])
+        self.assertEqual(web.run('history')['items'][0]['title'], 'Luz')
+
+    def test_account_playlists(self):
+        identifier = 'c' * 22
+        self.fetch.return_value = dict(items=[None, dict(id=identifier, name='Cais')], next='next')
+        result = web.run('library:50')
+        self.assertTrue(result['more'])
+        self.assertEqual(result['items'], [dict(id=identifier, title='Cais')])
+        self.assertIn('offset=50', self.fetch.call_args.args[0].full_url)
+        web.run('playlist:' + identifier)
+        self.assertEqual(json.loads(self.fetch.call_args.args[0].data),
+                         {'context_uri': 'spotify:playlist:' + identifier})
+
+    def test_devices(self):
+        self.fetch.return_value = dict(devices=[
+            dict(id=None, name='TV', type='TV', is_active=False, is_restricted=False)])
+        self.assertTrue(web.run('devices')['items'][0]['restricted'])
+        web.run('transfer:mobile')
+        request = self.fetch.call_args.args[0]
+        self.assertEqual((request.method, request.full_url), ('PUT', web.PLAYER))
+        self.assertEqual(json.loads(request.data), dict(device_ids=['mobile']))
+
+    def test_library_and_queue(self):
+        self.fetch.return_value = [True]
+        self.assertTrue(web.run('liked:' + self.uri)['liked'])
+        for action, method in [('like', 'PUT'), ('unlike', 'DELETE'), ('enqueue', 'POST')]:
+            result = web.run(action + ':' + self.uri)
+            self.assertNotIn('error', result)
+            request = self.fetch.call_args.args[0]
+            url = urlsplit(request.full_url)
+            self.assertEqual(request.method, method)
+            self.assertEqual(url.path, '/v1/me/player/queue' if method == 'POST' else '/v1/me/library')
+            self.assertEqual(parse_qs(url.query), {'uri' if method == 'POST' else 'uris': [self.uri]})
+
+    def test_invalid_commands(self):
+        for action in ('transfer:', 'library:-1', 'search: ', 'select:foo', 'enqueue:bad', 'like:bad'):
+            self.assertIn('error', web.run(action))
+        self.fetch.assert_not_called()
+
     def test_renew(self):
         self.fetch.side_effect = [HTTPError('', 401, '', {}, None),
                                   dict(access_token='new', expires_in=3600), {'queue': []}]

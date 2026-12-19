@@ -12,9 +12,11 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from gi.repository import Gio, GLib
 
 CALLBACK = 'http://127.0.0.1:43821/callback'
-SCOPES = 'user-read-playback-state user-modify-playback-state'
+SCOPES = ('user-read-playback-state user-modify-playback-state user-read-recently-played '
+          'user-library-read user-library-modify playlist-read-private playlist-read-collaborative')
 TOKEN = 'https://accounts.spotify.com/api/token'
-PLAYER = 'https://api.spotify.com/v1/me/player'
+API = 'https://api.spotify.com/v1'
+PLAYER = API + '/me/player'
 TRACK = re.compile(r'spotify:track:[a-zA-Z0-9]{22}')
 
 
@@ -131,17 +133,18 @@ def exchange(client, **fields):
                 expires=time.time() + data['expires_in'] - 60)
 
 
-def api(vault, session, uri=None):
+def api(vault, session, path, method='GET', body=None, **params):
+    url = API + path + ('?' + urlencode(params) if params else '')
     for attempt in range(2):
         if attempt or session['expires'] <= time.time():
             session = exchange(session['client'], grant_type='refresh_token', refresh_token=session['refresh'])
             vault.write(session)
         headers = {'Authorization': 'Bearer ' + session['access']}
-        if uri:
+        data = None
+        if body is not None:
             headers['Content-Type'] = 'application/json'
-            request = Request(PLAYER + '/play', json.dumps({'uris': [uri]}).encode(), headers, method='PUT')
-        else:
-            request = Request(PLAYER + '/queue', headers=headers)
+            data = json.dumps(body).encode()
+        request = Request(url, data, headers, method=method)
         try:
             return fetch(request)
         except HTTPError as error:
@@ -177,16 +180,12 @@ def run(action):
         if not session:
             return dict(connected=False)
         connected = True
-        if action.startswith('select:'):
-            uri = action.removeprefix('select:')
-            if not TRACK.fullmatch(uri):
-                raise Problem('Faixa inválida.')
-            api(vault, session, uri)
-            return dict(connected=True, played=True)
-        return dict(connected=True, items=items(api(vault, session)))
+        if action.startswith('connect:'):
+            action = 'queue'
+        return dict(connected=True, **dispatch(action, vault, session))
     except HTTPError as error:
         message = {401: 'Acesso expirado. Desconecte e reconecte.',
-                   403: 'Confira o Premium e o acesso do app no Spotify.',
+                   403: 'Confira o Premium e reconecte em Conta para liberar o acesso.',
                    404: 'Inicie a reprodução em um dispositivo Spotify.',
                    429: 'Limite do Spotify atingido. Tente mais tarde.'}.get(error.code, 'Spotify indisponível.')
     except Problem as error:
@@ -196,3 +195,55 @@ def run(action):
     except (OSError, ValueError, KeyError, TypeError):
         message = 'Falha ao consultar o Spotify. Verifique a conexão.'
     return dict(connected=connected or action == 'disconnect', error=message)
+
+
+def dispatch(action, vault, session):
+    def send(path, method='GET', body=None, **params):
+        return api(vault, session, path, method, body, **params)
+
+    cmd, _, value = action.partition(':')
+    if cmd == 'account':
+        return {}
+    if cmd == 'queue':
+        return dict(items=items(send('/me/player/queue')))
+    if cmd == 'history':
+        history = send('/me/player/recently-played', limit=50)
+        return dict(items=items({'queue': [x.get('track') for x in history.get('items', []) if x]}))
+    if cmd == 'search':
+        if not value.strip() or len(value) > 200:
+            raise Problem('Digite de 1 a 200 caracteres.')
+        result = send('/search', q=value.strip(), type='track', limit=10)
+        return dict(items=items({'queue': result.get('tracks', {}).get('items')}))
+    if cmd == 'library' and re.fullmatch('[0-9]{1,7}', value):
+        data = send('/me/playlists', limit=50, offset=int(value))
+        return dict(items=[dict(id=p['id'], title=p['name']) for p in data.get('items', [])
+                           if p and re.fullmatch('[A-Za-z0-9]{22}', p.get('id') or '')],
+                    more=bool(data.get('next')))
+    if cmd == 'devices':
+        data = send('/me/player/devices')
+        return dict(items=[dict(id=d.get('id'), title=d['name'], kind=d['type'],
+                                active=d['is_active'], restricted=d['is_restricted'] or not d.get('id'))
+                           for d in data.get('devices', [])])
+    if cmd == 'transfer' and re.fullmatch('[A-Za-z0-9._:-]{1,256}', value):
+        send('/me/player', 'PUT', {'device_ids': [value]})
+        return dict(message='Transferência solicitada.')
+    if cmd == 'playlist' and re.fullmatch('[A-Za-z0-9]{22}', value):
+        send('/me/player/play', 'PUT', {'context_uri': 'spotify:playlist:' + value})
+        return dict(message='Reprodução solicitada.')
+    if not TRACK.fullmatch(value):
+        raise Problem('Faixa inválida.')
+    if cmd == 'select':
+        send('/me/player/play', 'PUT', {'uris': [value]})
+        return dict(played=True, message='Reprodução solicitada.')
+    if cmd == 'enqueue':
+        send('/me/player/queue', 'POST', uri=value)
+        return dict(message='Adicionada à fila.')
+    if cmd == 'liked':
+        saved = send('/me/library/contains', uris=value)
+        if not isinstance(saved, list) or not saved:
+            raise Problem('Não foi possível consultar suas curtidas.')
+        return dict(liked=saved[0])
+    if cmd in ('like', 'unlike'):
+        send('/me/library', 'PUT' if cmd == 'like' else 'DELETE', uris=value)
+        return dict(liked=cmd == 'like')
+    raise Problem('Comando inválido.')

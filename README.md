@@ -10,7 +10,7 @@ Adaptação não oficial para Linux do [Spotify Mini](https://github.com/stefano
 
 Controle o Spotify Desktop pela barra inferior do Herdr. Esta implementação independente usa MPRIS e D-Bus no Linux. A versão original funciona no macOS.
 
-Os controles básicos dispensam login adicional. Com Spotify Premium, você pode [ver a fila e escolher uma música](#fila-opcional) dentro do Herdr.
+Os controles básicos dispensam login adicional. Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenciar a fila e trocar de dispositivo](#fila-opcional) dentro do Herdr.
 
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
@@ -59,24 +59,49 @@ Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salva
 
 Se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
 
+### Reprodução no computador
+
+Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Aleatório** alterna a ordem de reprodução. **Repetir** alterna entre repetir a lista, repetir a faixa e desligar. Esses controles dependem do suporte do cliente a MPRIS e funcionam sem login adicional.
+
+### Recursos da conta
+
+| Onde | O que você pode fazer |
+| --- | --- |
+| Dispositivos | Ver qual aparelho está ativo e transferir a reprodução pelo Spotify Connect |
+| Buscar | Procurar músicas por nome ou artista e ver até 10 resultados |
+| Histórico | Consultar até 50 faixas ouvidas recentemente |
+| Biblioteca | Carregar suas playlists automaticamente, 50 por página, e usar **+ Fixar** para manter uma no painel local |
+| Coração | Consultar a curtida da música atual, curtir ou remover a curtida |
+| Botão **+** | Adicionar uma faixa da busca, do histórico ou da fila ao final da fila do dispositivo ativo |
+
+**Fixadas** mantém os nomes e links salvos no computador. **Biblioteca** consulta as playlists da conta quando você abre a aba. Fixar e desafixar são ações locais. A busca dentro do painel é diferente do link **Buscar no Spotify**, que abre o aplicativo.
+
+| Dispositivos | Biblioteca |
+| --- | --- |
+| ![Spotify Connect com notebook ativo e opção para transferir ao celular](docs/dispositivos.png) | ![Playlists da conta com opções de fixação](docs/biblioteca.png) |
+
+| Busca no Herdr | Fila do dispositivo ativo |
+| --- | --- |
+| ![Resultados com artista, duração e botão para adicionar à fila](docs/busca.png) | ![Próximas músicas e botão Atualizar](docs/fila.png) |
+
 ### Fila opcional
 
 A aba **Fila** mostra as próximas músicas da conta, com artista e duração. O Spotify Desktop continua funcionando pelo MPRIS mesmo que você nunca conecte a conta ao mod.
 
-![Fila do Spotify no Herdr com três faixas, duração e controles para atualizar e desconectar](docs/fila.png)
-
-Para usar a fila, você precisa de Spotify Premium, navegador, cofre de senhas compatível com Secret Service e libsecret para Python (`gir1.2-secret-1` no Ubuntu). Cada pessoa configura seu próprio [app pessoal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+Para conectar sua conta, você precisa de Spotify Premium, navegador, cofre de senhas compatível com Secret Service e libsecret para Python (`gir1.2-secret-1` no Ubuntu). Cada pessoa configura seu próprio [app pessoal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 
 1. Abra o [painel de desenvolvedores do Spotify](https://developer.spotify.com/dashboard) e crie um app para a Web API.
 2. Em **Redirect URIs**, cadastre exatamente `http://127.0.0.1:43821/callback` e salve.
 3. Copie o **Client ID** do app. Guarde o **Client Secret** em particular. O mod só precisa do ID.
-4. No Herdr, abra **Spotify Mini → Fila**, cole o ID e clique em **Conectar**. Autorize no navegador e volte ao Herdr em até três minutos.
+4. No Herdr, abra **Spotify Mini → Conta**, cole o ID e clique em **Conectar**. Autorize no navegador e volte ao Herdr em até três minutos.
+
+Se você conectou a conta na versão 0.2.0, use **Conta → Desconectar** e conecte novamente para autorizar as novas permissões.
 
 Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Os controles na parte superior continuam ligados ao Spotify local.
 
 **Clicar em uma música inicia essa faixa no dispositivo ativo da conta**, que pode ser outro aparelho. Isso pode substituir a sequência atual. A API não garante um salto que preserve o restante da fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
 
-Para apagar o acesso salvo no computador, use **Fila → Desconectar** antes de remover o mod. Para revogar a autorização no Spotify, acesse [Aplicativos da conta](https://www.spotify.com/account/apps/). Se o acesso expirar, conecte novamente.
+Para apagar o acesso salvo no computador, use **Conta → Desconectar** antes de remover o mod. Para revogar a autorização no Spotify, acesse [Aplicativos da conta](https://www.spotify.com/account/apps/). Se o acesso expirar, conecte novamente.
 
 ### Atalhos do Spotify
 
@@ -84,17 +109,24 @@ Para apagar o acesso salvo no computador, use **Fila → Desconectar** antes de 
 
 ### Limitações
 
-O MPRIS não informa se uma música está curtida. O coração abre um menu para ir à faixa e salvar no Spotify. Os links de busca e músicas curtidas dependem do suporte do cliente instalado a URIs do Spotify.
+Sem conta conectada, use o coração para abrir a faixa no Spotify e salvá-la manualmente. Os links de busca e músicas curtidas dependem do suporte do cliente instalado a URIs do Spotify.
 
 ## Dados
 
 O mod lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
 
-A fila opcional usa OAuth com PKCE e as permissões `user-read-playback-state` e `user-modify-playback-state`. O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória. O mod se comunica diretamente com o Spotify.
+A conexão usa OAuth com PKCE e solicita as seguintes [permissões do Spotify](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
+
+- `user-read-playback-state`, `user-modify-playback-state`
+- `user-library-read`, `user-library-modify`
+- `playlist-read-private`, `playlist-read-collaborative`
+- `user-read-recently-played`
+
+O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória. O mod se comunica diretamente com o Spotify.
 
 ## Desenvolvimento
 
-Valide o mod sem instalar com `herdr-app check .`. Rode `./testar.sh` na raiz. Para consultar os dados que o Spotify fornece, use `/usr/bin/python3 player.py bar`. Após uma alteração, rode `./instalar.sh` para atualizar a cópia do Herdr e confira `herdr-app status`.
+Rode `./testar.sh` na raiz para validar o mod sem instalar. O script executa as verificações sem abrir janelas na dock. Para consultar os dados que o Spotify fornece, use `/usr/bin/python3 player.py bar`. Após uma alteração, rode `./instalar.sh` para atualizar a cópia do Herdr e confira `herdr-app status`.
 
 ## Créditos
 

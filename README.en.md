@@ -10,7 +10,7 @@ An unofficial Linux port of [Spotify Mini](https://github.com/stefanoginella/her
 
 Control Spotify Desktop from the bottom bar in Herdr. The original runs on macOS. This independent implementation uses MPRIS over D-Bus on Linux. The interface is in Brazilian Portuguese.
 
-The basic controls need no extra sign-in. Connect Spotify Premium to [view the queue and play a track](#optional-queue) inside Herdr.
+The basic controls need no extra sign-in. Connect Spotify Premium to [search, manage the queue and switch devices](#optional-queue) inside Herdr.
 
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
@@ -59,24 +59,49 @@ Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving 
 
 If Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
 
+### Desktop playback
+
+Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repetir** cycles through repeating the playlist, repeating one track and turning repeat off. These controls depend on MPRIS support in the desktop client and work without extra sign-in.
+
+### Account features
+
+| Where | What you can do |
+| --- | --- |
+| Dispositivos | See the active device and transfer playback with Spotify Connect |
+| Buscar | Find tracks by title or artist and view up to 10 results |
+| Histórico | Browse up to 50 recently played tracks |
+| Biblioteca | Load account playlists automatically, 50 per page, and choose **+ Fixar** to keep one in the local panel |
+| Heart | Check, like or unlike the current track |
+| **+** button | Add a track from search, history or the queue to the end of the active device's queue |
+
+**Fixadas** keeps local names and links. **Biblioteca** loads your Spotify playlists when you open the tab. Pinning and unpinning only change local data. Use **Buscar** for in-panel search or **Buscar no Spotify** to open the app.
+
+| Devices | Library |
+| --- | --- |
+| ![Spotify Connect with an active laptop and a phone transfer option](docs/dispositivos.png) | ![Account playlists with pin controls](docs/biblioteca.png) |
+
+| In-panel search | Active device queue |
+| --- | --- |
+| ![Results with artists, durations and queue buttons](docs/busca.png) | ![Upcoming songs and refresh button](docs/fila.png) |
+
 ### Optional queue
 
 **Fila** shows upcoming music on your account, with artists and durations. Local Spotify Desktop controls work over MPRIS even if you never connect an account to the mod.
 
-![Herdr showing three upcoming Spotify tracks, durations, refresh and disconnect controls](docs/fila.png)
-
-The queue requires Spotify Premium, a browser, a Secret Service keyring and the libsecret Python bindings (`gir1.2-secret-1` on Ubuntu). Each user sets up their own [personal app](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+Account features require Spotify Premium, a browser, a Secret Service keyring and the libsecret Python bindings (`gir1.2-secret-1` on Ubuntu). Each user sets up their own [personal app](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 
 1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app for the Web API.
 2. Add `http://127.0.0.1:43821/callback` exactly as written under **Redirect URIs** and save.
 3. Copy the **Client ID**. Keep the **Client Secret** private. The mod only needs the ID.
-4. In Herdr, open **Spotify Mini → Fila**, paste the ID and click **Conectar**. Approve in the browser and return to Herdr within three minutes.
+4. In Herdr, open **Spotify Mini → Conta**, paste the ID and click **Conectar**. Approve in the browser and return to Herdr within three minutes.
+
+If you connected on 0.2.0, use **Conta → Desconectar** and sign in again to grant the new permissions.
 
 Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. The top controls still operate the local desktop client.
 
 **Clicking a track starts it on the account’s active device**, which may be another device. This can replace the current playback sequence. The API does not guarantee a jump that preserves the rest of the queue. Episodes, local files and unavailable items are view-only.
 
-To remove the stored authorization from your computer, choose **Fila → Desconectar** before uninstalling. To revoke access on Spotify, open [Account apps](https://www.spotify.com/account/apps/). Reconnect if authorization expires.
+To remove the stored authorization from your computer, choose **Conta → Desconectar** before uninstalling. To revoke access on Spotify, open [Account apps](https://www.spotify.com/account/apps/). Reconnect if authorization expires.
 
 ### Spotify shortcuts
 
@@ -84,17 +109,24 @@ To remove the stored authorization from your computer, choose **Fila → Descone
 
 ### Limitations
 
-MPRIS does not expose liked status. Use the heart menu to open a track and save it in Spotify. Search and Liked Songs links depend on the client's URI support.
+Without a connected account, use the heart menu to open the current track in Spotify. Search and Liked Songs links depend on the client's URI support.
 
 ## Data
 
 The mod reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
 
-The optional queue uses OAuth with PKCE and the permissions `user-read-playback-state` and `user-modify-playback-state`. The Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. The mod contacts Spotify directly.
+OAuth with PKCE requests the following [Spotify permissions](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
+
+- `user-read-playback-state`, `user-modify-playback-state`
+- `user-library-read`, `user-library-modify`
+- `playlist-read-private`, `playlist-read-collaborative`
+- `user-read-recently-played`
+
+The Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. The mod contacts Spotify directly.
 
 ## Development
 
-Run `herdr-app check .` without installing, then `./testar.sh` for tests. Inspect playback with `/usr/bin/python3 player.py bar`. After changes, run `./instalar.sh` and check `herdr-app status`.
+Run `./testar.sh` to validate the mod without installing it. Checks run without opening windows in the dock. Inspect playback with `/usr/bin/python3 player.py bar`. After changes, run `./instalar.sh` and check `herdr-app status`.
 
 ## Credits
 

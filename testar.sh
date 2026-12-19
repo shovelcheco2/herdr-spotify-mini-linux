@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+unset DISPLAY WAYLAND_DISPLAY DESKTOP_STARTUP_ID XDG_ACTIVATION_TOKEN
 /usr/bin/python3 -B -m unittest
 herdr-app check .
 /usr/bin/python3 -B - <<'PY'
@@ -15,13 +16,14 @@ with TemporaryDirectory() as folder:
         shutil.copy(name, path)
     src = Path('main.js').read_text().replace('this.panel = props()?.overlay;', 'this.panel = "teste";')
     queue = """
-        this.inQueue = this.connected = true;
+        this.page = "queue"; this.connected = true;
         this.tracks = [{title: "Teste", artist: "Artista", seconds: 100,
                         uri: "spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}];
     """
-    for mode in ['this.inQueue = true;', queue, 'this.editing = true;', 'this.saving = true;', '']:
+    for mode in ['this.page = "queue";', queue, 'this.page = "search";',
+                 'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', '']:
         fixture = """
-        this.song = { active: true, playing: true, volume: 60, title: "Teste",
+        this.song = { active: true, playing: true, shuffle: false, repeat: "None", seekable: true, volume: 60, title: "Teste",
           position: 84, length: 334, url: "spotify:track:1234567890123456789012" };
         this.received = Date.now();
         """

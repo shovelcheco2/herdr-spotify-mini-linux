@@ -32,6 +32,20 @@ export default class SpotifyMini extends View {
     if (this.panel) {
       this.focus = cx.focus_handle();
       this.focus.focus();
+      this.page = "pins";
+      this.tracks = [];
+      this.query = InputState.new({ placeholder: "Música ou artista" });
+      this.query.on("submit", (_, cx) => this.search(cx));
+      this.progress = SliderState.new({max: 1000, value: 0});
+      this.progress.on("change", (_, cx) => {
+        if (!this.seekTrack) this.seekTrack = this.song.url;
+        cx.notify();
+      });
+      this.progress.on("release", (value, cx) => {
+        const url = this.seekTrack;
+        this.seekTrack = null;
+        if (this.song.seekable && (!url || url === this.song.url)) this.send(cx, "seek:" + Math.round(value));
+      });
       this.client = InputState.new({ placeholder: "Client ID do Spotify" });
       this.client.on("submit", (_, cx) => this.connect(cx));
       this.name = InputState.new({ placeholder: "Nome da playlist" });
@@ -43,7 +57,7 @@ export default class SpotifyMini extends View {
         this.dragging = false;
         this.send(cx, "volume:" + Math.round(value));
       });
-      this.saving = props()?.save;
+      this.openSave = props()?.save;
     }
     if (checking()) return;
     if (!this.panel) {
@@ -54,7 +68,10 @@ export default class SpotifyMini extends View {
     } else {
       setShared(panelKey, this.panel);
       cx.timer.every(1000, cx => {
-        if (this.song.playing && window()?.visible) cx.notify();
+        if (this.song.playing && window()?.visible) {
+          this.tick();
+          cx.notify();
+        }
       });
     }
     this.watch(cx);
@@ -92,6 +109,11 @@ export default class SpotifyMini extends View {
     this.failed = false;
     this.received = Date.now();
     if (this.panel) {
+      this.tick();
+      if (this.openSave) {
+        this.openSave = false;
+        this.favorite(cx);
+      }
       if (!this.dragging && song.volume != null && song.volume !== this.volume.value())
         this.volume.set_value(song.volume);
       if (song.art !== this.artUrl) {
@@ -158,11 +180,10 @@ export default class SpotifyMini extends View {
     } else if (cmd === "abrir" && panel) {
       closeOverlay(panel);
     } else if (cmd === "salvar" && this.panel) {
-      this.saving = !this.saving;
-      this.editing = false;
+      if (!this.loading) this.favorite(cx);
     } else if (cmd === "abrir" || cmd === "salvar") {
       if (panel) closeOverlay(panel);
-      openOverlay({ mod: "spotify-mini", kind: "dialog", width: 450, height: 464, props: { save: cmd === "salvar" } });
+      openOverlay({ mod: "spotify-mini", kind: "dialog", width: 450, height: 554, props: { save: cmd === "salvar" } });
     } else if (commands[cmd] && this.song.active) {
       this.send(cx, commands[cmd]);
     }
@@ -224,19 +245,26 @@ export default class SpotifyMini extends View {
     return bar.child(item);
   }
 
+  tick() {
+    const s = this.song;
+    if (this.seekTrack || !s.length) return;
+    const elapsed = (s.position || 0) + (s.playing ? (Date.now() - this.received) / 1000 : 0);
+    this.progress.set_value(Math.min(1000, Math.round(1000 * elapsed / s.length)));
+  }
+
   details() {
     const s = this.song;
     const elapsed = (s.position || 0) + (s.playing ? Math.floor((Date.now() - this.received) / 1000) : 0);
-    const pos = Math.min(elapsed, s.length || elapsed);
+    const pos = this.seekTrack ? Math.round(this.progress.value() * s.length / 1000) : Math.min(elapsed, s.length || elapsed);
     const art = div().size(86).rounded(5).overflow_hidden().bg("#0b1712")
       .child(this.cover ? image(this.cover).size(86) : icon("disc", 86).text_color("#456358"));
     const info = v_flex().gap(6)
       .child(this.title.render(s.title || "Spotify", 310, 22))
       .child(this.artist.render(s.artist || (s.active ? "Escolha uma faixa" : "Abra o Spotify para começar"), 310, 15).text_color("#d1e7db"))
       .child(div().w(310).truncate().text_color(muted).child(s.album || ""));
-    const progress = div().flex_1().h(3).rounded(2).bg("#445c4d")
+    const progress = s.seekable && s.length ? slider(this.progress) : div().flex_1().h(3).rounded(2).bg("#445c4d")
       .child(div().h(3).rounded(2).bg("#b7e8c8").w((s.length ? pos / s.length * 100 : 0) + "%"));
-    return v_flex().bg("#1b3328").px(18).py(12).gap(9)
+    return v_flex().bg("#1b3328").px(18).py(9).gap(6)
       .child(row().gap(16).child(art).child(info))
       .child(row().gap(8).text_size(11).child(clock(pos)).child(progress).child(clock(s.length || 0)));
   }
@@ -250,21 +278,53 @@ export default class SpotifyMini extends View {
     return bar;
   }
 
+  openPage(cx, page) {
+    if (this.loading) return;
+    this.page = page;
+    this.editing = false;
+    this.saving = false;
+    this.tracks = [];
+    this.webError = this.message = "";
+    this.offset = 0;
+    this.focus.focus();
+    if (page === "search") {
+      this.query.focus();
+    } else if (page === "library") {
+      this.web(cx, "library:0");
+    } else if (page !== "pins") {
+      this.web(cx, page);
+    }
+    cx.notify();
+  }
+
   web(cx, action) {
     if (this.loading) return;
-    this.loading = action;
-    this.webError = "";
+    this.loading = action.split(":")[0];
+    this.webError = this.message = "";
     cx.notify();
     cx.spawn(async cx => {
       try {
         let result = await request("web:" + action);
-        if (result.played) {
-          await cx.sleep(650);
-          result = await request("web:queue");
+        const message = result.message;
+        if ((result.played && this.page === "queue") || (message && action.startsWith("transfer:"))) {
+          await cx.sleep(700);
+          result = await request("web:" + this.page);
         }
         this.connected = result.connected;
         this.webError = result.error || "";
-        this.tracks = result.items || [];
+        this.message = message || "";
+        if (action.startsWith("connect:") && result.connected) this.page = "queue";
+        if (result.items) {
+          this.tracks = result.items;
+          this.more = result.more;
+          if (action.startsWith("library:")) this.offset = Number(action.slice(8));
+        }
+        if (result.liked != null) this.liked = result.liked;
+        if (action === "disconnect" || !result.connected) {
+          this.tracks = [];
+          this.liked = null;
+          this.query.set_value("");
+        }
         if (this.connected || action === "disconnect") {
           this.client.set_value("");
           this.focus.focus();
@@ -287,67 +347,119 @@ export default class SpotifyMini extends View {
     }
   }
 
-  queue(section) {
-    section.py(5).gap(3);
-    const header = row().justify_between().child(div().text_size(14).child("Fila do Spotify"));
-    const actions = row().gap(6);
-    if (this.connected && !this.loading) {
-      actions.child(button("reload", "Atualizar", cx => this.web(cx, "queue")).p(5).text_color(green))
-        .child(button("disconnect", "Desconectar", cx => this.web(cx, "disconnect")).p(5));
+  search(cx) {
+    const text = this.query.value().trim();
+    if (text && !this.loading) {
+      this.tracks = [];
+      this.web(cx, "search:" + text);
     }
-    actions.child(button("pins-tab", "Voltar", cx => {
-      this.inQueue = false;
-      this.focus.focus();
-      cx.notify();
-    }).p(5));
-    section.child(header.child(actions));
+  }
+
+  login(section) {
+    return section.child(div().text_color(muted).child("Opcional · Spotify Premium e app pessoal"))
+      .child(row().h(32).px(8).rounded(5).bg("#15171a").child(Input.new(this.client).flex_1().text_color(white)))
+      .child(row().justify_between()
+        .child(button("instructions", "Como configurar ↗", cx => this.send(cx, "setup")).p(4))
+        .child(button("connect", "Conectar", cx => this.connect(cx)).rounded(15).px(14).py(5).bg(green).text_color("#101512")));
+  }
+
+  online(section) {
+    const page = this.page;
     if (this.loading) {
-      const label = this.loading.startsWith("connect:") ? "Autorize no navegador e volte ao Herdr." :
-        this.loading.startsWith("select:") ? "Iniciando faixa…" : "Aguarde…";
-      return section.child(div().py(10).text_color(muted).child(label));
+      const text = this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
+      return section.child(div().py(10).text_color(muted).child(text));
     }
-    if (this.webError) section.child(div().text_size(11).text_color("#ffc197").child(this.webError));
-    if (!this.connected) {
-      return section.child(div().text_color(muted).child("Opcional · Spotify Premium e app pessoal"))
-        .child(row().h(30).px(8).rounded(5).bg("#15171a").child(Input.new(this.client).flex_1().text_color(white)))
-        .child(row().justify_between()
-          .child(button("instructions", "Como configurar ↗", cx => this.send(cx, "setup")).p(4))
-          .child(button("connect", "Conectar", cx => this.connect(cx)).rounded(15).px(14).py(5).bg(green).text_color("#101512")));
+    if (this.webError || this.message)
+      section.child(div().text_size(11).text_color(this.webError ? "#ffc197" : green).child(this.webError || this.message));
+    if (page === "search" && this.connected !== false) {
+      section.child(row().gap(8).child(row().flex_1().h(30).px(8).rounded(5).bg("#15171a")
+        .child(Input.new(this.query).flex_1().text_color(white)))
+        .child(button("go", "Buscar", cx => this.search(cx)).p(6).text_color(green)));
+    } else if (!this.connected) return this.login(section);
+    if (page === "account") return section
+      .child(div().text_size(15).child("Spotify conectado"))
+      .child(div().text_color(muted).child("A autorização está no cofre do Linux."))
+      .child(button("disconnect", "Desconectar", cx => this.web(cx, "disconnect")).p(8).bg("#34383b"));
+    if (page !== "search") {
+      const title = { queue: "Próximas músicas", devices: "Spotify Connect", history: "Ouvidas recentemente", library: "Playlists da conta" };
+      const heading = row().justify_between().child(div().text_size(14).child(title[page]));
+      if (page === "library") {
+        const nav = row().gap(8);
+        if (this.offset) nav.child(button("prev", "Anterior", cx => this.web(cx, "library:" + (this.offset - 50))).p(4));
+        if (this.more) nav.child(button("more", "Próxima", cx => this.web(cx, "library:" + (this.offset + 50))).p(4));
+        heading.child(nav);
+      }
+      section.child(heading.child(button("reload", "Atualizar", cx => this.openPage(cx, page)).p(4).text_color(green)));
     }
-    if (this.webError) return section;
-    if (!this.tracks.length) return section.child(div().text_color(muted).child("Fila vazia. Toque uma música e atualize."));
-    section.child(div().text_size(11).text_color(muted).child("Tocar no dispositivo ativo pode alterar a ordem da fila."));
-    const list = v_flex().id("queue").flex_1().min_h(0).overflow_y_scrollbar();
-    this.tracks.forEach(({ title, artist, seconds, uri }, i) => {
-      const line = row().gap(8).child(div().w(22).text_color(muted).child(String(i + 1)))
-        .child(v_flex().w(322).child(div().truncate().child(title))
-          .child(div().truncate().text_size(11).text_color(muted).child(artist)))
-        .child(div().text_size(11).text_color(muted).child(clock(seconds)));
-      list.child(uri ? button("track-" + i, line, cx => this.web(cx, "select:" + uri),
-        "Tocar no dispositivo ativo").h(36).flex_shrink_0().justify_start().px(3) :
-        line.h(36).flex_shrink_0().px(3).text_color(muted));
+    if (!this.tracks.length) {
+      const empty = page === "devices" ? "Abra o Spotify em um dispositivo." :
+        page === "search" && !this.query.value().trim() ? "Pesquise uma música ou artista." : "Nenhum item encontrado.";
+      return this.webError ? section : section.child(div().py(6).text_color(muted).child(empty));
+    }
+    if (page === "queue") section.child(div().text_size(11).text_color(muted).child("Tocar no dispositivo ativo pode alterar a ordem da fila."));
+    const list = v_flex().id("list-" + page + "-" + this.offset).flex_1().min_h(0).overflow_y_scrollbar();
+    this.tracks.forEach((item, i) => {
+      const { title, artist, seconds, uri, id } = item;
+      const key = page + "-" + i;
+      const line = row().h(page === "queue" ? 42 : 38).flex_shrink_0().gap(6);
+      if (page === "devices") {
+        const text = item.active ? "Ativo" : item.restricted ? "Indisponível" : "Transferir";
+        line.child(div().flex_1().truncate().child(title + " · " + item.kind));
+        line.child(item.active || item.restricted ? div().text_color(item.active ? green : muted).child(text) :
+          button(key, text, cx => this.web(cx, "transfer:" + id)).p(5).text_color(green));
+      } else if (page === "library") {
+        line.child(button(key, div().w(310).truncate().child(title), cx => this.web(cx, "playlist:" + id),
+          "Tocar no dispositivo ativo").flex_1().justify_start().p(4));
+        line.child(pins().some(p => p.id === id) ? div().text_color(muted).child("Fixada") :
+          button("pin-" + i, "+ Fixar", () => setShared(pinsKey, [{id, name: title}, ...pins()])).p(5).text_color(green));
+      } else {
+        const song = v_flex().w(305).child(div().truncate().child(title))
+          .child(div().truncate().text_size(11).text_color(muted).child(artist));
+        line.child(uri ? button(key, song, cx => this.web(cx, "select:" + uri),
+          "Tocar no dispositivo ativo · Botão direito para abrir no Spotify").on_mouse_down("right", (_, cx) => this.send(cx, uri))
+          .flex_1().justify_start().p(3) : song.text_color(muted));
+        line.child(div().text_size(11).text_color(muted).child(clock(seconds)));
+        if (uri) line.child(button("add-" + i, "+", cx => this.web(cx, "enqueue:" + uri),
+          "Adicionar à fila").size(30).text_size(18).text_color(green));
+      }
+      list.child(line);
     });
     return section.child(list);
   }
 
+  favorite(cx) {
+    this.saving = !this.saving;
+    this.editing = false;
+    this.liked = null;
+    this.savedUri = itemUri(this.song.url);
+    this.savedTitle = this.song.title;
+    this.message = "";
+    this.webError = "";
+    if (this.saving && this.savedUri.startsWith("spotify:track:")) this.web(cx, "liked:" + this.savedUri);
+    cx.notify();
+  }
+
+  favoriteMenu(section) {
+    section.child(row().justify_between().child(div().w(335).truncate().child(this.savedTitle || "Selecione uma faixa"))
+      .child(button("back", "Voltar", cx => this.favorite(cx)).p(5)));
+    if (this.loading) return section.child("Consultando…");
+    if (this.webError) section.child(div().text_color("#ffc197").child(this.webError));
+    const uri = this.savedUri;
+    if (!uri) return section;
+    if (this.liked != null) section.child(button("like", this.liked ? "Remover das curtidas" : "Curtir música",
+      cx => this.web(cx, (this.liked ? "unlike:" : "like:") + uri)).p(8).bg("#254936"));
+    if (this.connected && uri.startsWith("spotify:track:")) section.child(button("enqueue", "Adicionar à fila",
+      cx => this.web(cx, "enqueue:" + uri)).p(6));
+    if (this.message) section.child(div().text_color(green).child(this.message));
+    return section.child(button("save", "Abrir no Spotify ↗", cx => this.send(cx, uri)).p(6).text_color(muted));
+  }
+
+
   playlists() {
-    const section = v_flex().flex_1().min_h(0).px(18).py(10).gap(6);
-    if (this.saving) {
-      const uri = itemUri(this.song.url);
-      section.child(row().justify_between().child("Salvar nas músicas curtidas")
-        .child(button("back", "Voltar", cx => this.command(cx, "salvar")).p(5)));
-      if (uri) section.child(button("save", "Abrir faixa no Spotify para salvar ↗", cx => this.send(cx, uri)).p(8).bg("#33483d"))
-        .child(div().text_color(muted).child("No Spotify, Alt + Shift + B alterna entre curtir e descurtir."));
-      else section.child("Selecione uma faixa no Spotify.");
-      return section;
-    }
-    if (this.inQueue) return this.queue(section);
-    const tabs = row().gap(14).child(div().text_size(14).child("Playlists fixadas"));
-    if (!this.editing) tabs.child(button("queue-tab", "Fila", cx => {
-      this.inQueue = true;
-      this.web(cx, "queue");
-      cx.notify();
-    }, "Ver próximas músicas").px(9).py(5).text_color(green).bg("#19372c"));
+    const section = v_flex().flex_1().min_h(0).px(18).py(8).gap(5);
+    if (this.saving) return this.favoriteMenu(section);
+    if (this.page !== "pins") return this.online(section);
+    const tabs = div().text_size(14).child("Playlists fixadas");
     section.child(row().justify_between().child(tabs)
       .child(button("edit", this.editing ? "Cancelar" : "+ Fixar", cx => this.edit(cx, !this.editing)).p(5)));
     if (this.editing) {
@@ -377,12 +489,27 @@ export default class SpotifyMini extends View {
       .child(icon("disc", 24)).child(div().text_size(17).font_weight(700).child("Spotify"))
       .child(div().flex_1()).child(meter(this.song.playing)).child(div().text_color(muted).child(status))
       .child(button("close", "×", () => closeOverlay(this.panel), "Fechar").size(23));
-    const footer = row().justify_between().h(38).border_t(1).border_color("#404145").px(13)
+    const modes = row().gap(7).px(18).h(32).bg("#101b17").text_size(12).flex_shrink_0();
+    if (this.song.shuffle != null) modes.child(button("shuffle", "Aleatório", cx => this.send(cx, "shuffle"))
+      .px(7).py(4).text_color(this.song.shuffle ? green : muted));
+    if (this.song.repeat) modes.child(button("repeat", {None: "Repetir", Track: "Repetir faixa", Playlist: "Repetir lista"}[this.song.repeat] || "Repetir",
+      cx => this.send(cx, "repeat")).px(7).py(4).text_color(this.song.repeat === "None" ? muted : green));
+    modes.child(div().flex_1()).child(button("devices", "Dispositivos", cx => this.openPage(cx, "devices"))
+      .px(7).py(4).text_color(this.page === "devices" ? green : white));
+    const nav = row().px(12).h(40).justify_between().bg("#191e20").flex_shrink_0();
+    for (const [page, label] of Object.entries({pins:"Fixadas", queue:"Fila", search:"Buscar", history:"Histórico", library:"Biblioteca"})) {
+      const selected = this.page === page && !this.saving;
+      nav.child(button("tab-" + page, label, cx => this.openPage(cx, page)).py(5).px(8)
+        .bg(selected ? "#19372c" : "#191e20").text_color(selected ? green : white));
+    }
+    const footer = row().justify_between().h(38).border_t(1).border_color("#404145").px(13).flex_shrink_0()
       .child(button("search", "Buscar no Spotify ↗", cx => this.send(cx, "spotify:search")).p(5))
-      .child(button("library", "Músicas curtidas ↗", cx => this.send(cx, "spotify:collection:tracks")).p(5));
+      .child(button("library", "Músicas curtidas ↗", cx => this.send(cx, "spotify:collection:tracks")).p(5))
+      .child(button("account", "Conta", cx => this.openPage(cx, "account")).p(5).text_color(this.page === "account" ? green : white));
     return v_flex().size_full().text_color(white).text_size(12.5).bg("#252629").track_focus(this.focus)
       .on_key_down((event, cx) => {
-        if (!this.editing && !(this.inQueue && !this.connected) && shortcuts[event.keystroke]) this.command(cx, shortcuts[event.keystroke]);
-      }).child(header).child(this.details()).child(this.transport()).child(this.playlists()).child(footer);
+        const typing = this.editing || (!this.saving && this.page !== "pins" && (!this.connected || this.page === "search"));
+        if (!typing && shortcuts[event.keystroke]) this.command(cx, shortcuts[event.keystroke]);
+      }).child(header).child(this.details()).child(this.transport()).child(modes).child(nav).child(this.playlists()).child(footer);
   }
 }

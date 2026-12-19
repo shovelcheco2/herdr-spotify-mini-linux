@@ -82,6 +82,25 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(player.minimize_active(window, 42))
         window.minimize.assert_called_once_with()
 
+    @patch('player.call')
+    def test_progress(self, call):
+        call.return_value = [dict(CanSeek=True, Position=60000000, Metadata={'mpris:length': 180000000})]
+        player.run('seek:500')
+        call.assert_called_with(player.PLAYER, 'Seek', '(x)', 30000000)
+        player.run('seek:0')
+        call.assert_called_with(player.PLAYER, 'Seek', '(x)', -60000000)
+        player.run('seek:1000')
+        call.assert_called_with(player.PLAYER, 'Seek', '(x)', 119999999)
+
+    @patch('player.call')
+    def test_modes(self, call):
+        for mode, expected in [('None', 'Playlist'), ('Playlist', 'Track'), ('Track', 'None')]:
+            call.return_value = [dict(LoopStatus=mode, Shuffle=False)]
+            player.run('repeat')
+            self.assertEqual(call.call_args.args[-1].unpack(), expected)
+        player.run('shuffle')
+        self.assertTrue(call.call_args.args[-1].unpack())
+
     def test_cover(self):
         self.assertEqual(player.cover('file:///tmp/x'), '')
         self.assertEqual(player.cover('https://i.scdn.co/image/../../x'), '')

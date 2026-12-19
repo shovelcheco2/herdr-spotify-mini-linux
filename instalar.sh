@@ -24,7 +24,7 @@ if [[ ${1:-} == --remover ]]; then
 fi
 
 /usr/bin/python3 -c 'from gi.repository import Gio'
-herdr-app check .
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOP_STARTUP_ID -u XDG_ACTIVATION_TOKEN herdr-app check .
 mkdir -p "$dest/icons"
 cp icons/*.svg "$dest/icons/"
 cp player.py spotify_web.py ui.js LICENSE NOTICE "$dest/"

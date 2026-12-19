@@ -138,6 +138,21 @@ def run(action):
         if unavailable(error):
             return {}
         raise
+    if re.fullmatch(r'seek:[0-9]{1,4}', action):
+        meta = state.get('Metadata', {})
+        length = meta.get('mpris:length', 0)
+        if not state.get('CanSeek') or not length:
+            raise ValueError(action)
+        target = min(length - 1, int(action[5:]) * length // 1000)
+        call(PLAYER, 'Seek', '(x)', target - state['Position'])
+        return {}
+    if action == 'shuffle':
+        call(PROPS, 'Set', '(ssv)', PLAYER, 'Shuffle', GLib.Variant('b', not state['Shuffle']))
+        return {}
+    if action == 'repeat':
+        mode = {'None': 'Playlist', 'Playlist': 'Track', 'Track': 'None'}[state['LoopStatus']]
+        call(PROPS, 'Set', '(ssv)', PLAYER, 'LoopStatus', GLib.Variant('s', mode))
+        return {}
     if action in ('Previous', 'Next', 'PlayPause'):
         call(PLAYER, action)
         return {}
@@ -152,6 +167,7 @@ def run(action):
     artist = meta.get('xesam:artist', [])
     url = meta.get('xesam:url') or str(meta.get('mpris:trackid', ''))
     return dict(active=True, playing=state.get('PlaybackStatus') == 'Playing',
+                seekable=state.get('CanSeek', False), shuffle=state.get('Shuffle'), repeat=state.get('LoopStatus'),
                 title=meta.get('xesam:title', ''), artist=', '.join(artist) if isinstance(artist, list) else artist,
                 album=meta.get('xesam:album', ''), url=url,
                 volume=round(state['Volume'] * 100) if 'Volume' in state else None,
