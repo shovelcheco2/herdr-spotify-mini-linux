@@ -69,7 +69,22 @@ def launch(uri):
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def unavailable(error):
+    return 'ServiceUnknown' in str(error) or 'NameHasNoOwner' in str(error)
+
+
 def run(action):
+    if action.startswith('play:'):
+        if not re.fullmatch(r'play:playlist:[A-Za-z0-9]{22}', action):
+            raise ValueError(action)
+        uri = 'spotify:' + action.removeprefix('play:')
+        try:
+            call(PLAYER, 'OpenUri', '(s)', uri)
+        except GLib.Error as error:
+            if not unavailable(error):
+                raise
+            launch(uri)
+        return {}
     if action.startswith('spotify:'):
         launch(action)
         return {}
@@ -80,7 +95,7 @@ def run(action):
     try:
         state = call(PROPS, 'GetAll', '(s)', PLAYER)[0]
     except GLib.Error as error:
-        if 'ServiceUnknown' in str(error) or 'NameHasNoOwner' in str(error):
+        if unavailable(error):
             return {}
         raise
     if action in ('Previous', 'Next', 'PlayPause'):

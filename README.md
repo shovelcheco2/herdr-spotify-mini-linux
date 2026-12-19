@@ -53,7 +53,7 @@ Clique no equalizador ou no título para abrir o painel. A barra mostra os contr
 
 ### Playlists
 
-Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para abrir no Spotify ou em **−** para desafixar.
+Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist sem sair do Herdr. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
 
 ### Atalhos do Spotify
 

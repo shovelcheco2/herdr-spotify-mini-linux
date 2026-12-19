@@ -53,7 +53,7 @@ Click the equalizer or track title to open the panel. Search for Spotify Mini in
 
 ### Playlists
 
-Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click its name to open it or **−** to unpin it.
+Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist without leaving Herdr. Right-click to open it in Spotify or click **−** to unpin it. If Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
 
 ### Spotify shortcuts
 

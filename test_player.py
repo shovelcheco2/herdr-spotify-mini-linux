@@ -44,6 +44,31 @@ class PlayerTests(unittest.TestCase):
             player.launch(uri)
             self.assertEqual(popen.call_args.args[0][-1], uri)
 
+    @patch('player.launch')
+    @patch('player.call')
+    def test_playlist_clicks(self, call, launch):
+        playlist = 'playlist:' + 'a' * 22
+        player.run('play:' + playlist)
+        call.assert_called_once_with(player.PLAYER, 'OpenUri', '(s)', 'spotify:' + playlist)
+        launch.assert_not_called()
+        player.run('spotify:' + playlist)
+        launch.assert_called_once_with('spotify:' + playlist)
+        self.assertEqual(call.call_count, 1)
+        with self.assertRaises(ValueError):
+            player.run('play:playlist:bad')
+
+    @patch('player.launch')
+    @patch('player.call')
+    def test_playlist_without_player(self, call, launch):
+        playlist = 'playlist:' + 'b' * 22
+        call.side_effect = player.GLib.Error('ServiceUnknown')
+        player.run('play:' + playlist)
+        launch.assert_called_once_with('spotify:' + playlist)
+        call.side_effect = player.GLib.Error('Timeout')
+        with self.assertRaises(player.GLib.Error):
+            player.run('play:' + playlist)
+        self.assertEqual(launch.call_count, 1)
+
     def test_cover(self):
         self.assertEqual(player.cover('file:///tmp/x'), '')
         self.assertEqual(player.cover('https://i.scdn.co/image/../../x'), '')

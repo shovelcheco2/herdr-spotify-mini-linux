@@ -254,7 +254,9 @@ export default class SpotifyMini extends View {
       const badge = row().size(28).justify_center().rounded(4).bg(["#594b73", "#34516a", "#456053", "#755045"][i % 4]).child(icon("list", 16));
       list.child(row().h(39).flex_shrink_0()
         .child(button(id, row().gap(10).child(badge).child(div().w(325).truncate().child(name)),
-          cx => this.send(cx, "spotify:playlist:" + id)).flex_1().justify_start().p(3))
+          cx => this.send(cx, "play:playlist:" + id), "Reproduzir · Botão direito para abrir no Spotify")
+          .on_mouse_down("right", (_, cx) => this.send(cx, "spotify:playlist:" + id))
+          .flex_1().justify_start().p(3))
         .child(button("remove-" + id, "−", () => setShared(pinsKey, pins().filter(p => p.id !== id)), "Desafixar").size(24)));
     });
     return section.child(list);
