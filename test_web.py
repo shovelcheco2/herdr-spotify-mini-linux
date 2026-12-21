@@ -12,6 +12,34 @@ import player
 import spotify_web as web
 
 
+class PlayerResponseTests(unittest.TestCase):
+    @patch('spotify_web.build_opener')
+    @patch('spotify_web.Vault')
+    def test_skip_accepts_success_without_json(self, vault, opener):
+        vault.return_value.read.return_value = dict(expires=10**10, access='test')
+        connection = opener.return_value.open
+        response = connection.return_value.__enter__.return_value
+        for action, body in [('previous', b'OK'), ('next', b' '), ('previous', b'')]:
+            response.read.return_value = body
+            self.assertEqual(web.run('control:' + action), dict(connected=True))
+        response.read.assert_not_called()
+        response.read.return_value = b'{"device": {"name": "TV"}}'
+        self.assertEqual(web.run('state')['device'], 'TV')
+        connection.side_effect = HTTPError('', 403, '', {}, None)
+        self.assertIn('error', web.run('control:next'))
+
+    @patch('spotify_web.build_opener')
+    @patch('spotify_web.Vault')
+    def test_timeout_does_not_repeat_skip(self, vault, opener):
+        vault.return_value.read.return_value = dict(expires=10**10, access='test')
+        connection = opener.return_value.open
+        connection.side_effect = TimeoutError()
+        result = web.run('control:previous')
+        self.assertTrue(result['uncertain'])
+        self.assertIn('error', result)
+        connection.assert_called_once()
+
+
 class QueueTests(unittest.TestCase):
     def setUp(self):
         store = patch('spotify_web.Vault')

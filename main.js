@@ -43,6 +43,12 @@ function remoteAction(s, action) {
   return null;
 }
 
+function trackChanged(before, after, action) {
+  if (!after?.url || !before.url || after.device !== before.device) return false;
+  return after.url !== before.url ||
+    (action === "web:control:previous" && before.position > 5 && after.position <= 3);
+}
+
 async function request(action) {
   if ((action === "bar" || action.startsWith("web:")) && !["web:disconnect", "web:account"].includes(action)
       && shared(retryKey) > Date.now())
@@ -183,18 +189,24 @@ export default class SpotifyMini extends View {
     const play = action.startsWith("play:") && this.song.active && window()?.active;
     const token = play ? {} : null;
     this.pendingPlay = token;
+    const before = this.song;
     cx.spawn(async cx => {
+      let result;
       try {
-        const result = await request(action);
-        if (result.error) {
-          notify({ title: "Spotify Mini", body: result.error, level: "error" });
-          return;
-        }
-        if (play) this.keepFocus(cx, token);
-        if (!link) await this.refresh(cx, action.startsWith("web:") ? 650 : 200);
+        result = await request(action);
       } catch {
-        notify({ title: "Spotify Mini", body: "O Spotify não respondeu ao comando.", level: "error" });
+        result = { error: "O Spotify não respondeu ao comando." };
       }
+      if (result.uncertain) {
+        const song = await this.refresh(cx, 900);
+        if (trackChanged(before, song, action)) return;
+      }
+      if (result.error) {
+        notify({ title: "Spotify Mini", body: result.error, level: "error" });
+        return;
+      }
+      if (play) this.keepFocus(cx, token);
+      if (!link) await this.refresh(cx, action.startsWith("web:") ? 650 : 200);
     });
   }
 
@@ -203,11 +215,16 @@ export default class SpotifyMini extends View {
     this.revision = revision;
     await cx.sleep(delay);
     if (revision !== this.revision || shared(offKey)) return;
-    if (this.panel && (this.song.connected || this.loading === "connect")) run("spotify-mini.atualizar");
-    const song = await request("bar");
-    if (revision === this.revision && !shared(offKey)) {
-      this.revision++;
-      this.update(cx, song);
+    try {
+      if (this.panel && (this.song.connected || this.loading === "connect")) run("spotify-mini.atualizar");
+      const song = await request("bar");
+      if (revision === this.revision && !shared(offKey) && !song.error) {
+        this.revision++;
+        this.update(cx, song);
+        return song;
+      }
+    } catch {
+      // A consulta periódica recupera o estado sem repetir o comando.
     }
   }
 
@@ -235,14 +252,7 @@ export default class SpotifyMini extends View {
         this.song = {};
       } else this.watch(cx);
     } else if (cmd === "atualizar") {
-      if (!shared(offKey)) cx.spawn(async cx => {
-        try {
-          await this.refresh(cx, 0);
-        } catch {
-          this.failed = true;
-          cx.notify();
-        }
-      });
+      if (!shared(offKey)) cx.spawn(async cx => this.refresh(cx, 0));
     } else if (shared(offKey)) {
       notify({ title: "Spotify Mini", body: "Use Ativar ou desativar na paleta de comandos." });
     } else if (cmd === "nomes") {

@@ -31,6 +31,8 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(request):
     with build_opener(NoRedirect).open(request, timeout=10) as response:
+        if request.full_url.startswith(PLAYER) and request.get_method() != 'GET':
+            return {}
         data = response.read()
         return json.loads(data) if data else {}
 
@@ -197,8 +199,12 @@ def run(action):
         message = str(error)
     except GLib.Error:
         message = 'Confira o cofre de senhas e o navegador da sessão.'
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError:
+        if action in ('control:previous', 'control:next'):
+            return dict(connected=True, uncertain=True, error='Não foi possível confirmar a troca de faixa.')
         message = 'Falha ao consultar o Spotify. Verifique a conexão.'
+    except (ValueError, KeyError, TypeError):
+        message = 'Resposta inválida do Spotify.'
     return dict(connected=connected or action == 'disconnect', error=message)
 
 

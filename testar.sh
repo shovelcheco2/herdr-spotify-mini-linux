@@ -25,6 +25,13 @@ with TemporaryDirectory() as folder:
         for (const [action, expected] of [["Next", null], ["Previous", "previous"], ["PlayPause", "pause"],
           ["seek:1000", "seek:333999"], ["+", "volume:70"], ["shuffle", "shuffle:true"], ["repeat", "repeat:context"]])
           if (remoteAction(this.song, action) !== expected) throw Error(action);
+        const before = this.song;
+        const restart = {...before, position: 1};
+        if (!trackChanged(before, {...before, url: "outra"}, "web:control:next") ||
+            !trackChanged(before, restart, "web:control:previous") ||
+            trackChanged(before, before, "web:control:next") ||
+            trackChanged(before, restart, "web:control:next") ||
+            trackChanged(before, null, "web:control:previous")) throw Error("Confirmação de faixa");
         this.song.restricted = true;
         if (remoteAction(this.song, "PlayPause")) throw Error("Dispositivo restrito");
     """
