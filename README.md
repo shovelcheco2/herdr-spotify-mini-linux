@@ -15,6 +15,7 @@ Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenc
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
 - Veja música, artista, álbum, capa e duração
+- Reconheça as músicas e playlists pelas capas na Fila, na Busca, no Histórico, na Biblioteca e em Fixadas
 - Pause, mude de faixa e ajuste o volume
 - Fixe playlists com um nome à sua escolha
 - Oculte o nome da faixa na barra ao compartilhar a tela
@@ -117,7 +118,7 @@ Sem conta conectada, use o coração para abrir a faixa no Spotify e salvá-la m
 
 ## Dados
 
-Com a conta conectada, o mod consulta a reprodução periodicamente na Web API enquanto está ativo, mesmo com o painel fechado. Sem conta, lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
+Com a conta conectada, o mod consulta a reprodução periodicamente na Web API enquanto está ativo, mesmo com o painel fechado. Sem conta, lê a reprodução pelo D-Bus da sessão. O painel busca as capas nos servidores do Spotify. Ao abrir Fixadas com a conta conectada, o mod pode consultar a capa de cada playlist pelo identificador. A pasta `data/spotify-mini` do Herdr guarda até oito capas em `art` e cem miniaturas em `thumbs`. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
 
 A conexão usa OAuth com PKCE e solicita as seguintes [permissões do Spotify](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
 

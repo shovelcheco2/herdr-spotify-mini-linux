@@ -71,6 +71,8 @@ export default class SpotifyMini extends View {
     if (this.panel) {
       this.focus = cx.focus_handle();
       this.focus.focus();
+      this.thumbs = new Map();
+      this.pinArt = new Map();
       this.openSave = props()?.save;
       this.page = this.openSave ? "pins" : "queue";
       this.tracks = [];
@@ -297,6 +299,7 @@ export default class SpotifyMini extends View {
     const id = match[1];
     setShared(pinsKey, [{ id, name }, ...pins().filter(p => p.id !== id)]);
     this.edit(cx, false);
+    if (this.connected && !checking()) this.loadPins(cx);
   }
 
   controls(compact) {
@@ -369,9 +372,52 @@ export default class SpotifyMini extends View {
     return bar;
   }
 
+  thumbnail(url, playlist = false) {
+    const path = this.thumbs.get(url);
+    return row().size(32).flex_shrink_0().justify_center().rounded(4).overflow_hidden().bg("#35433c")
+      .child(path ? image(path).size(32) : icon(playlist ? "list" : "disc", 18).text_color(muted));
+  }
+
+  async loadArt(cx, tracks, page) {
+    const urls = [...new Set(tracks.map(item => item.art).filter(url => url && !this.thumbs.has(url)))];
+    for (let i = 0; i < urls.length && this.page === page && this.tracks === tracks; i += 6) {
+      try {
+        const paths = await request("thumbs:" + JSON.stringify(urls.slice(i, i + 6)));
+        if (this.tracks !== tracks) return;
+        for (const [url, path] of Object.entries(paths)) if (path) this.thumbs.set(url, path);
+        cx.notify();
+      } catch {}
+    }
+  }
+
+  loadPins(cx) {
+    const tracks = this.tracks;
+    cx.spawn(async cx => {
+      for (const {id} of pins()) {
+        if (this.page !== "pins" || this.tracks !== tracks) return;
+        try {
+          if (!this.pinArt.has(id)) {
+            const result = await request("web:pin-art:" + id);
+            if (!result.connected || result.retry) return;
+            if (result.error) continue;
+            this.pinArt.set(id, result.art);
+          }
+          if (this.tracks !== tracks) return;
+          const url = this.pinArt.get(id);
+          if (url && !this.thumbs.has(url)) {
+            const paths = await request("thumbs:" + JSON.stringify([url]));
+            if (paths[url]) this.thumbs.set(url, paths[url]);
+          }
+          cx.notify();
+        } catch {}
+      }
+    });
+  }
+
   openPage(cx, page) {
     if (this.loading) return;
     this.page = page;
+    this.thumbs.clear();
     this.editing = false;
     this.saving = false;
     this.tracks = [];
@@ -382,7 +428,9 @@ export default class SpotifyMini extends View {
       this.query.focus();
     } else if (page === "library") {
       this.web(cx, "library:0");
-    } else if (page !== "pins") {
+    } else if (page === "pins") {
+      if (this.connected) this.loadPins(cx);
+    } else {
       this.web(cx, page);
     }
     cx.notify();
@@ -415,6 +463,10 @@ export default class SpotifyMini extends View {
         if (action.startsWith("connect:") && result.connected) this.page = "queue";
         if (result.items) {
           this.tracks = result.items;
+          if (this.page === "library")
+            for (const item of this.tracks) if (item.art) this.pinArt.set(item.id, item.art);
+          const tracks = this.tracks, page = this.page;
+          cx.spawn(async cx => this.loadArt(cx, tracks, page));
           this.queueKey = result.key;
           this.positions = result.positions;
           this.more = result.more;
@@ -424,6 +476,7 @@ export default class SpotifyMini extends View {
         if (action === "disconnect" || !result.connected) {
           this.tracks = [];
           this.liked = null;
+          this.pinArt.clear();
           this.query.set_value("");
         }
         if (this.connected || action === "disconnect") {
@@ -509,13 +562,15 @@ export default class SpotifyMini extends View {
         line.child(item.active || item.restricted ? div().text_color(item.active ? green : muted).child(text) :
           button(key, text, cx => this.web(cx, "transfer:" + id)).p(5).text_color(green));
       } else if (page === "library") {
-        line.child(button(key, div().w(310).truncate().child(title), cx => this.web(cx, "playlist:" + id),
+        line.child(button(key, row().gap(9).child(this.thumbnail(item.art, true))
+          .child(div().w(269).truncate().child(title)), cx => this.web(cx, "playlist:" + id),
           "Tocar no dispositivo ativo").flex_1().justify_start().p(4));
         line.child(pins().some(p => p.id === id) ? div().text_color(muted).child("Fixada") :
           button("pin-" + i, "+ Fixar", () => setShared(pinsKey, [{id, name: title}, ...pins()])).p(5).text_color(green));
       } else {
-        const song = v_flex().w(305).child(div().truncate().child(title))
-          .child(div().truncate().text_size(11).text_color(muted).child(artist));
+        const song = row().gap(9).child(this.thumbnail(item.art))
+          .child(v_flex().w(264).child(div().truncate().child(title))
+          .child(div().truncate().text_size(11).text_color(muted).child(artist)));
         const action = page === "queue" ? "advance:" + this.positions[i] + ":" + this.queueKey : "select:" + uri;
         const hint = page === "queue" ? "Avançar até esta música" : "Tocar no dispositivo ativo";
         line.child(uri ? button(key, song, cx => this.web(cx, action),
@@ -573,10 +628,10 @@ export default class SpotifyMini extends View {
     }
     const list = v_flex().id("pins").flex_1().min_h(0).overflow_y_scrollbar();
     if (!pins().length) list.child(div().py(9).text_color(muted).child("Use + Fixar para adicionar uma playlist."));
-    pins().forEach(({ id, name }, i) => {
-      const badge = row().size(28).justify_center().rounded(4).bg(["#594b73", "#34516a", "#456053", "#755045"][i % 4]).child(icon("list", 16));
+    pins().forEach(({ id, name }) => {
+      const badge = this.thumbnail(this.pinArt.get(id), true);
       list.child(row().h(39).flex_shrink_0()
-        .child(button(id, row().gap(10).child(badge).child(div().w(325).truncate().child(name)),
+        .child(button(id, row().gap(10).child(badge).child(div().w(321).truncate().child(name)),
           cx => this.send(cx, "play:playlist:" + id), "Reproduzir · Botão direito para abrir no Spotify")
           .on_mouse_down("right", (_, cx) => this.send(cx, "spotify:playlist:" + id))
           .flex_1().justify_start().p(3))

@@ -220,7 +220,7 @@ class QueueTests(unittest.TestCase):
             dict(uri=self.uri, name='Farol', artists=[{'name': 'A'}, {'name': 'B'}], duration_ms=179999),
             dict(uri=self.uri, is_playable=False), dict(uri='spotify:episode:' + 'C' * 22), None]}
         songs = web.run('queue')['items']
-        self.assertEqual(songs[0], dict(uri=self.uri, title='Farol', artist='A, B', seconds=179))
+        self.assertEqual(songs[0], dict(art='', uri=self.uri, title='Farol', artist='A, B', seconds=179))
         self.assertEqual([s['uri'] for s in songs[1:]], ['', ''])
         self.assertEqual(self.fetch.call_args.args[0].full_url, web.PLAYER + '/queue')
 
@@ -251,12 +251,25 @@ class QueueTests(unittest.TestCase):
         self.fetch.return_value = dict(items=[dict(track=song)])
         self.assertEqual(web.run('history')['items'][0]['title'], 'Luz')
 
+    def test_list_artwork(self):
+        images = [dict(url='large', width=640), dict(url='small', width=64)]
+        track = dict(uri=self.uri, album=dict(images=images))
+        self.fetch.return_value = dict(queue=[track, dict(images=images), dict(album=None)])
+        self.assertEqual([item['art'] for item in web.run('queue')['items']], ['small', 'small', ''])
+        identifier = 'c' * 22
+        self.fetch.return_value = dict(items=[dict(id=identifier, name='Cais', images=images)])
+        self.assertEqual(web.run('library:0')['items'][0]['art'], 'small')
+        self.fetch.return_value = dict(images=images)
+        self.assertEqual(web.run('pin-art:' + identifier)['art'], 'small')
+        self.assertEqual(self.fetch.call_args.args[0].full_url, web.API + '/playlists/' + identifier + '?fields=images')
+        self.assertIn('error', web.run('pin-art:bad'))
+
     def test_account_playlists(self):
         identifier = 'c' * 22
         self.fetch.return_value = dict(items=[None, dict(id=identifier, name='Cais')], next='next')
         result = web.run('library:50')
         self.assertTrue(result['more'])
-        self.assertEqual(result['items'], [dict(id=identifier, title='Cais')])
+        self.assertEqual(result['items'], [dict(id=identifier, title='Cais', art='')])
         self.assertIn('offset=50', self.fetch.call_args.args[0].full_url)
         web.run('playlist:' + identifier)
         self.assertEqual(json.loads(self.fetch.call_args.args[0].data),

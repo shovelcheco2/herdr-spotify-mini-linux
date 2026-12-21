@@ -106,6 +106,31 @@ class PlayerTests(unittest.TestCase):
         player.run('shuffle')
         self.assertTrue(call.call_args.args[-1].unpack())
 
+    @patch('player.subprocess.run')
+    def test_thumbnails(self, run):
+        with TemporaryDirectory() as folder, patch('player.DATA', Path(folder)):
+            url = 'https://mosaic.scdn.co/60/' + 'a' * 160
+            run.return_value = Mock(returncode=0, stdout=b'\xff\xd8test')
+            paths = player.run('thumbs:' + json.dumps([url, url, 'file:///etc/passwd']))
+            self.assertEqual(paths['file:///etc/passwd'], '')
+            self.assertTrue(paths[url].endswith('.jpg'))
+            self.assertEqual(player.thumbnails([url])[url], paths[url])
+            run.assert_called_once()
+            run.return_value.stdout = b'RIFF1234WEBP'
+            cdn = 'https://image-cdn-ak.spotifycdn.com/image/' + 'b' * 40
+            self.assertTrue(player.thumbnails([cdn])[cdn].endswith('.webp'))
+            run.return_value.stdout = b'not an image'
+            self.assertEqual(player.thumbnail(url + 'a'), '')
+
+    def test_thumbnail_cache_limit(self):
+        with TemporaryDirectory() as folder, patch('player.DATA', Path(folder)):
+            cache = Path(folder) / 'thumbs'
+            cache.mkdir()
+            for i in range(103):
+                (cache / f'{i:064x}.jpg').touch()
+            player.thumbnails([])
+            self.assertEqual(len(list(cache.iterdir())), 100)
+
     def test_cover(self):
         self.assertEqual(player.cover('file:///tmp/x'), '')
         self.assertEqual(player.cover('https://i.scdn.co/image/../../x'), '')

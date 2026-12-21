@@ -15,6 +15,7 @@ Connect Spotify Premium to [search, manage the queue and switch devices](#option
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
 - See the current track, artist, album, cover and playback progress
+- Identify tracks and playlists by their covers in the queue, search results, history, library and pinned playlists
 - Pause playback, skip tracks and adjust volume
 - Pin playlists under custom names
 - Hide track names in the bar while sharing your screen
@@ -117,7 +118,7 @@ Without a connected account, use the heart menu to open the current track in Spo
 
 ## Data
 
-With an account connected, the mod periodically checks playback through the Web API while enabled, even when the panel is closed. Without an account, it reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
+With an account connected, the mod periodically checks playback through the Web API while enabled, even when the panel is closed. Without an account, it reads playback information over the session bus. The panel loads artwork from Spotify servers. With an account connected, opening Fixadas may fetch each pinned playlist’s cover by ID. Herdr’s `data/spotify-mini` directory caches up to eight covers in `art` and 100 thumbnails in `thumbs`. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
 
 OAuth with PKCE requests the following [Spotify permissions](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
 

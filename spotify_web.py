@@ -154,6 +154,12 @@ def api(vault, session, path, method='GET', body=None, **params):
                 raise
 
 
+def artwork(entry):
+    images = entry.get('images') or (entry.get('album') or {}).get('images') or []
+    urls = [image for image in images if image and image.get('url')]
+    return min(urls, key=lambda image: image.get('width') or 10000)['url'] if urls else ''
+
+
 def items(data):
     result = []
     for entry in data.get('queue') or []:
@@ -162,7 +168,7 @@ def items(data):
         artists = ', '.join(a['name'] for a in entry.get('artists') or [])
         uri = entry.get('uri') or ''
         playable = TRACK.fullmatch(uri) and entry.get('is_playable') is not False and not entry.get('is_local')
-        result.append(dict(title=entry.get('name') or 'Sem título', artist=artists or 'Spotify',
+        result.append(dict(art=artwork(entry), title=entry.get('name') or 'Sem título', artist=artists or 'Spotify',
                            seconds=(entry.get('duration_ms') or 0) // 1000, uri=uri if playable else ''))
     return result
 
@@ -400,9 +406,11 @@ def dispatch(action, vault, session):
             raise Problem('Digite de 1 a 200 caracteres.')
         result = send('/search', q=value.strip(), type='track', limit=10)
         return dict(items=items({'queue': result.get('tracks', {}).get('items')}))
+    if cmd == 'pin-art' and re.fullmatch('[A-Za-z0-9]{22}', value):
+        return dict(art=artwork(send('/playlists/' + value, fields='images')))
     if cmd == 'library' and re.fullmatch('[0-9]{1,7}', value):
         data = send('/me/playlists', limit=50, offset=int(value))
-        return dict(items=[dict(id=p['id'], title=p['name']) for p in data.get('items', [])
+        return dict(items=[dict(id=p['id'], title=p['name'], art=artwork(p)) for p in data.get('items', [])
                            if p and re.fullmatch('[A-Za-z0-9]{22}', p.get('id') or '')],
                     more=bool(data.get('next')))
     if cmd == 'devices':

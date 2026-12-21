@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -60,6 +61,51 @@ def cover(url):
         for old in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[8:]:
             old.unlink(missing_ok=True)
     return 'data/spotify-mini/art/' + path.name
+
+
+def thumbnail(url):
+    if not re.fullmatch(r'https://(?:(?:i|mosaic)\.scdn\.co|image-cdn-[a-z]+\.spotifycdn\.com|'
+                        r'images-ak\.spotifycdn\.com|image-cdn\.spotifycdn\.com)/[a-zA-Z0-9/_-]{10,512}', url):
+        return ''
+    folder = DATA / 'thumbs'
+    name = hashlib.sha256(url.encode()).hexdigest()
+    for ext in ('jpg', 'webp', 'png'):
+        path = folder / f'{name}.{ext}'
+        if path.is_file():
+            path.touch()
+            return 'data/spotify-mini/thumbs/' + path.name
+    result = subprocess.run(['curl', '-fsS', '--max-time', '5', '--max-filesize', '3000000', url],
+                            capture_output=True)
+    data = result.stdout
+    if result.returncode:
+        return ''
+    if data.startswith(b'\xff\xd8'):
+        ext = 'jpg'
+    elif data.startswith(b'RIFF') and data[8:12] == b'WEBP':
+        ext = 'webp'
+    elif data.startswith(b'\x89PNG\r\n\x1a\n'):
+        ext = 'png'
+    else:
+        return ''
+    path = folder / f'{name}.{ext}'
+    temp = folder / f'{name}.{os.getpid()}.tmp'
+    temp.write_bytes(data)
+    temp.replace(path)
+    return 'data/spotify-mini/thumbs/' + path.name
+
+
+def thumbnails(urls):
+    from concurrent.futures import ThreadPoolExecutor
+
+    folder = DATA / 'thumbs'
+    folder.mkdir(parents=True, exist_ok=True)
+    urls = list(dict.fromkeys(urls[:6]))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        paths = dict(zip(urls, pool.map(thumbnail, urls)))
+    files = [p for p in folder.iterdir() if re.fullmatch(r'[0-9a-f]{64}\.(jpg|webp|png)', p.name)]
+    for old in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[100:]:
+        old.unlink(missing_ok=True)
+    return paths
 
 
 def launch(uri):
@@ -128,6 +174,8 @@ def run(action):
     if action.startswith('spotify:'):
         launch(action)
         return {}
+    if action.startswith('thumbs:'):
+        return thumbnails(json.loads(action[7:]))
     if action.startswith('art:'):
         return cover(action[4:])
     if action == 'wait':
