@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotify Mini</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: radial-gradient(ellipse at top, #18372e, #101514 78%); color: #f5fcf7;
+    font: 16px/1.5 system-ui, sans-serif; min-height: 100svh; display: grid; place-items: center; padding: 24px }
+  main { width: min(100%, 380px); min-width: 0; text-align: center }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px }
+  header span, p, small { color: #bdd1c7; font-size: 14px }
+  figure { display: grid; place-items: center; margin: auto; width: min(100%, 34vh, 280px); aspect-ratio: 1;
+    background: #203d33; border-radius: 14px; overflow: hidden; box-shadow: 0 16px 44px #0004 }
+  figure > * { grid-area: 1 / 1; width: 100%; height: 100% }
+  svg { color: #a1c7b3 }
+  h1 { font-size: 24px; line-height: 1.25; margin: 26px 0 6px; overflow-wrap: anywhere }
+  p { margin: 0 0 22px }
+  button { border: 0; padding: 13px 26px; background: #1ed760; border-radius: 30px; cursor: pointer;
+    font: 700 16px system-ui; color: #0b1911 }
+  button:hover { background: #47e780 }
+  button:disabled { opacity: .5; cursor: wait }
+  small { display: block; margin-top: 22px }
+</style>
+<main>
+  <header><strong>Spotify Mini</strong><span>Herdr · Linux</span></header>
+  <figure>
+    <svg viewBox="0 0 200 200" fill="none" aria-hidden="true">
+      <circle cx="100" cy="100" r="74" fill="#101b17"/>
+      <g stroke="#2e463d"><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="55"/>
+      <circle cx="100" cy="100" r="46"/><circle cx="100" cy="100" r="37"/></g>
+      <circle cx="100" cy="100" r="26" fill="#1ed760"/><circle cx="100" cy="100" r="6" fill="#101b17"/>
+    </svg>
+    <img hidden alt="Capa do álbum">
+  </figure>
+  <section aria-live="polite"><h1>Conectando ao Spotify…</h1><p>Preparando o áudio neste navegador.</p></section>
+  <button disabled>Tocar neste PC</button>
+  <small>Deixe esta aba aberta e controle a música pelo Herdr.</small>
+</main>
+<script nonce="__NONCE__">
+  let key = location.hash.slice(1);
+  history.replaceState(null, "", "/");
+  const heading = document.querySelector("h1");
+  const detail = document.querySelector("p");
+  const button = document.querySelector("button");
+  const art = document.querySelector("img");
+  let player, device, ended = false, retry = false, paused = false, active = false;
+
+  async function call(path, headers = {}, keepalive = false) {
+    const response = await fetch(path, {
+      method: "POST", headers: {Authorization: "Bearer " + key, ...headers}, keepalive
+    });
+    if (!response.ok) throw Error(String(response.status));
+    return response.json();
+  }
+
+  function show(title, text, label) {
+    heading.textContent = title;
+    detail.textContent = text;
+    button.textContent = label || "Tocar neste PC";
+    button.disabled = !label;
+    art.hidden = true;
+  }
+
+  function stop() {
+    if (ended) return;
+    ended = true;
+    clearInterval(heartbeat);
+    player?.disconnect();
+    call("/end", {}, true).catch(() => {});
+  }
+
+  function fail(message) {
+    if (ended) return;
+    retry = true;
+    show("Não foi possível tocar", message, "Tentar novamente");
+  }
+
+  function ready() {
+    active = retry = false;
+    show("Ouvir neste computador", "Transfira a reprodução para o Spotify Mini.", "Tocar neste PC");
+  }
+
+  async function connect() {
+    retry = false;
+    show("Conectando ao Spotify…", "Preparando o áudio neste navegador.");
+    player?.disconnect();
+    device = null;
+    const current = new Spotify.Player({
+      name: "Spotify Mini", volume: 0.5,
+      getOAuthToken: callback => call("/token").then(data => callback(data.access))
+        .catch(() => fail("Confira a conexão da conta no Herdr."))
+    });
+    player = current;
+    function on(event, handler) {
+      current.addListener(event, data => {
+        if (player === current && !ended) handler(data);
+      });
+    }
+    on("ready", data => { device = data.device_id; ready(); });
+    on("not_ready", () => { device = null; fail("Dispositivo desconectado. Confira a rede."); });
+    on("initialization_error", () => fail("Ative a reprodução de conteúdo protegido no navegador."));
+    on("authentication_error", () => fail("Confira a autorização do Spotify em Conta no Herdr."));
+    on("account_error", () => fail("A reprodução neste PC requer Spotify Premium."));
+    on("playback_error", () => fail("Tente outra música no Herdr."));
+    on("autoplay_failed", ready);
+    on("player_state_changed", state => {
+      if (!device) return;
+      const track = state?.track_window?.current_track;
+      if (!track) return ready();
+      active = true;
+      paused = state.paused;
+      retry = false;
+      show(track.name, track.artists.map(a => a.name).join(", "), paused ? "Continuar" : "Pausar");
+      const cover = track.album?.images?.[0]?.url;
+      if (cover) { art.src = cover; art.hidden = false; }
+    });
+    try {
+      if (!await current.connect() && !retry) fail("Confira a rede e o suporte a áudio protegido.");
+    } catch {
+      fail("Confira se o navegador permite conteúdo protegido.");
+    }
+  }
+
+  button.onclick = async () => {
+    if (retry) return window.Spotify ? connect() : load();
+    button.disabled = true;
+    try {
+      if (active && !paused) await player.pause();
+      else {
+        await player.activateElement();
+        if (active) await player.resume();
+        else {
+          await call("/transfer", {"X-Device": device});
+          if (!active) show("Spotify Mini conectado", "Escolha uma música ou playlist no Herdr.", "Tocar neste PC");
+        }
+      }
+    } catch {
+      show("Confira a reprodução", "Escolha uma faixa no Herdr ou tente transferir outra vez.", "Tocar neste PC");
+      active = false;
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  const heartbeat = setInterval(() => call("/ping").catch(() => {
+    stop();
+    show("Sessão encerrada", "Abra o player novamente em Dispositivos no Herdr.");
+    button.hidden = true;
+  }), 30000);
+  addEventListener("pagehide", stop);
+  art.onerror = () => { art.hidden = true; };
+  function load() {
+    button.disabled = true;
+    window.onSpotifyWebPlaybackSDKReady = connect;
+    const sdk = document.createElement("script");
+    sdk.src = "https://sdk.scdn.co/spotify-player.js";
+    sdk.onerror = () => fail("Não foi possível carregar o player do Spotify. Confira a rede e o bloqueador do navegador.");
+    document.head.append(sdk);
+  }
+  async function start() {
+    if (key) {
+      try {
+        const session = await call("/start");
+        key = session.key;
+        load();
+        return;
+      } catch {}
+    }
+    show("Sessão encerrada", "Abra o player novamente em Dispositivos no Herdr.");
+    button.hidden = true;
+    stop();
+  }
+  start();
+</script>
+</html>

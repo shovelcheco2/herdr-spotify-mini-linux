@@ -38,7 +38,13 @@ with TemporaryDirectory() as folder:
         this.song.restricted = true;
         if (remoteAction(this.song, "PlayPause")) throw Error("Dispositivo restrito");
     """
-    for mode in [remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
+    grid = """
+        this.page = "pins";
+        setShared(gridKey, true);
+        setShared(pinsKey, Array.from({length: 12}, (_, i) => ({name: "Playlist " + i, id: String(i)})));
+        if (!shared(gridKey)) throw Error("Preferência da grade");
+    """
+    for mode in [grid, remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
                  'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', 'this.page = "pins";']:
         fixture = """
         this.song = { active: true, playing: true, shuffle: false, repeat: "None", seekable: true, volume: 60, title: "Teste",

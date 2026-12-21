@@ -14,6 +14,7 @@ Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenc
 
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
+- Ouça neste PC pelo navegador sem abrir o Spotify Desktop
 - Veja música, artista, álbum, capa e duração
 - Reconheça as músicas e playlists pelas capas na Fila, na Busca, no Histórico, na Biblioteca e em Fixadas
 - Pause, mude de faixa e ajuste o volume
@@ -40,7 +41,7 @@ Para remover, rode `./instalar.sh --remover`. O instalador guarda uma cópia do 
 
 ### Requisitos
 
-Testado no Ubuntu 26.04.1 com Herdr 0.1.21, Spotify Desktop, Python 3 do sistema, PyGObject e curl. Apenas o modo local requer o Spotify Desktop na mesma sessão gráfica do Herdr.
+Testado no Ubuntu 26.04.1 com Herdr 0.1.21, Spotify Desktop, Python 3 do sistema, PyGObject e curl. Apenas o modo MPRIS requer o Spotify Desktop na mesma sessão gráfica do Herdr.
 
 ## Uso
 
@@ -56,15 +57,27 @@ Clique no equalizador ou no título para abrir o painel. A barra mostra os contr
 
 ### Playlists
 
+Em **Fixadas**, use **Lista** ou **Grade**. A grade mostra cinco playlists por linha. Passe o mouse sobre a capa para ler o nome completo. O Herdr guarda a escolha entre sessões.
+
 Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Com a conta conectada, o clique esquerdo toca no aparelho ativo. No modo local, se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
 
 No modo local, se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
 
 ### Reprodução e controle remoto
 
-Com a conta conectada, inicie a música no celular, na TV ou em outro player compatível com Spotify Connect. O cabeçalho mostra o aparelho ativo. A barra, os atalhos e o painel acompanham a troca de aparelho em alguns segundos. Use **Dispositivos** para transferir a reprodução. O mod ainda não reproduz áudio por conta própria.
+Com a conta conectada, inicie a música no celular, na TV ou em outro player compatível com Spotify Connect. O cabeçalho mostra o aparelho ativo. A barra, os atalhos e o painel acompanham a troca de aparelho em alguns segundos. Use **Dispositivos** para transferir a reprodução.
 
 Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Aleatório** alterna a ordem de reprodução. **Repetir** alterna entre repetir a lista, repetir a faixa e desligar. Os controles disponíveis dependem do aparelho. Sem conta conectada, o mod usa os recursos do cliente local.
+
+### Tocar neste PC
+
+1. [Conecte a conta Premium](#fila-opcional) e abra **Dispositivos → Tocar neste PC**.
+2. Na primeira vez, autorize a reprodução no navegador com a mesma conta do Herdr. O mod reutiliza seu Client ID.
+3. Na aba **Spotify Mini**, clique em **Tocar neste PC** para liberar o áudio e transferir a reprodução. Se não houver música em andamento, escolha uma faixa ou playlist no Herdr.
+
+O áudio sai pelo navegador padrão com o [Web Playback SDK do Spotify](https://developer.spotify.com/documentation/web-playback-sdk). Mantenha a aba aberta, mesmo se fechar o painel. Para ouvir em outro aparelho, use **Dispositivos**. Fechar a aba encerra o player. Para abrir outra vez, use o botão no Herdr.
+
+O navegador precisa permitir conteúdo protegido. Se a aba indicar erro de inicialização, confira o Widevine e os bloqueadores do navegador. O controle remoto continua disponível sem ativar esse recurso.
 
 ### Recursos da conta
 
@@ -126,6 +139,8 @@ A conexão usa OAuth com PKCE e solicita as seguintes [permissões do Spotify](h
 - `user-library-read`, `user-library-modify`
 - `playlist-read-private`, `playlist-read-collaborative`
 - `user-read-recently-played`
+
+**Tocar neste PC** solicita também `streaming`, `user-read-email` e `user-read-private`. O mod não consulta seu e-mail. A página local usa uma porta temporária em `127.0.0.1` e uma chave de uso único para iniciar a sessão. Ela entrega ao SDK um token de acesso temporário. O token de renovação fica no cofre. O Herdr salva o modo de visualização das playlists em `shared.json`.
 
 O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória. O mod se comunica diretamente com o Spotify.
 

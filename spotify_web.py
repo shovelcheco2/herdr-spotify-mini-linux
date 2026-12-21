@@ -14,6 +14,7 @@ from gi.repository import Gio, GLib
 CALLBACK = 'http://127.0.0.1:43821/callback'
 SCOPES = ('user-read-playback-state user-modify-playback-state user-read-recently-played '
           'user-library-read user-library-modify playlist-read-private playlist-read-collaborative')
+LOCAL_SCOPES = 'streaming user-read-email user-read-private'
 TOKEN = 'https://accounts.spotify.com/api/token'
 API = 'https://api.spotify.com/v1'
 PLAYER = API + '/me/player'
@@ -95,7 +96,7 @@ class Loopback(HTTPServer):
         pass
 
 
-def authorize(client):
+def authorize(client, scopes=SCOPES):
     if not re.fullmatch('[0-9a-fA-F]{32}', client):
         raise Problem('Confira o Client ID no painel do Spotify.')
     verifier = secrets.token_urlsafe(64)
@@ -108,7 +109,7 @@ def authorize(client):
         server.state = secrets.token_urlsafe(32)
         server.code = None
         query = urlencode(dict(client_id=client, response_type='code', redirect_uri=CALLBACK,
-                               state=server.state, scope=SCOPES, code_challenge=challenge,
+                               state=server.state, scope=scopes, code_challenge=challenge,
                                code_challenge_method='S256'))
         Gio.AppInfo.launch_default_for_uri('https://accounts.spotify.com/authorize?' + query, None)
         deadline = time.monotonic() + 180
@@ -188,6 +189,13 @@ def run(action):
         if not session:
             return dict(connected=False)
         connected = True
+        if action == 'local':
+            from local_player import launch
+            if not session.get('local'):
+                session = authorize(session['client'], SCOPES + ' ' + LOCAL_SCOPES)
+                session['local'] = secrets.token_urlsafe(24)
+                vault.write(session)
+            return dict(connected=True, message=launch())
         if action.startswith('connect:'):
             action = 'queue'
         return dict(connected=True, **dispatch(action, vault, session))

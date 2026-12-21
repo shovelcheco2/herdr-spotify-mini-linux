@@ -4,6 +4,7 @@ import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay
   setShared, shared, theme, window } from "herdr";
 import { button, clock, green, icon, Marquee, meter, muted, row, slider, white } from "./ui.js";
 
+const gridKey = "spotify-mini.grid";
 const pinsKey = "spotify-mini.playlists";
 const hiddenKey = "spotify-mini.hidden";
 const offKey = "spotify-mini.disabled";
@@ -53,7 +54,7 @@ async function request(action) {
   if ((action === "bar" || action.startsWith("web:")) && !["web:disconnect", "web:account"].includes(action)
       && shared(retryKey) > Date.now())
     return { connected: true, error: "Limite do Spotify atingido. Tente mais tarde." };
-  const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: /^web:(connect|advance):/.test(action) ? 220000 : 30000 });
+  const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: /^web:(connect:|advance:|local$)/.test(action) ? 220000 : 30000 });
   if (r.code) throw Error(r.stderr);
   const result = JSON.parse(r.stdout);
   if (result.retry) setShared(retryKey, Date.now() + result.retry * 1000);
@@ -372,10 +373,10 @@ export default class SpotifyMini extends View {
     return bar;
   }
 
-  thumbnail(url, playlist = false) {
+  thumbnail(url, playlist = false, size = 32) {
     const path = this.thumbs.get(url);
-    return row().size(32).flex_shrink_0().justify_center().rounded(4).overflow_hidden().bg("#35433c")
-      .child(path ? image(path).size(32) : icon(playlist ? "list" : "disc", 18).text_color(muted));
+    return row().size(size).flex_shrink_0().justify_center().rounded(4).overflow_hidden().bg("#35433c")
+      .child(path ? image(path).size(size) : icon(playlist ? "list" : "disc", 18).text_color(muted));
   }
 
   async loadArt(cx, tracks, page) {
@@ -521,6 +522,7 @@ export default class SpotifyMini extends View {
     const page = this.page;
     if (this.loading) {
       const text = this.loading === "advance" ? "Avançando até a música…" :
+        this.loading === "local" ? "Autorize no Spotify se solicitado e abra a aba do player." :
         this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
       return section.child(div().py(10).text_color(muted).child(text));
     }
@@ -538,6 +540,9 @@ export default class SpotifyMini extends View {
     if (page !== "search") {
       const title = { queue: "Próximas músicas", devices: "Spotify Connect", history: "Ouvidas recentemente", library: "Playlists da conta" };
       const heading = row().justify_between().child(div().text_size(14).child(title[page]));
+      if (page === "devices")
+        heading.child(button("local", "Tocar neste PC ↗", cx => this.web(cx, "local"),
+          "Abrir o player no navegador").px(9).py(5).rounded(14).bg(green).text_color("#101512"));
       if (page === "library") {
         const nav = row().gap(8);
         if (this.offset) nav.child(button("prev", "Anterior", cx => this.web(cx, "library:" + (this.offset - 50))).p(4));
@@ -547,7 +552,7 @@ export default class SpotifyMini extends View {
       section.child(heading.child(button("reload", "Atualizar", cx => this.openPage(cx, page)).p(4).text_color(green)));
     }
     if (!this.tracks.length) {
-      const empty = page === "devices" ? "Abra o Spotify em um dispositivo." :
+      const empty = page === "devices" ? "Use Tocar neste PC ou abra o Spotify em outro aparelho." :
         page === "search" && !this.query.value().trim() ? "Pesquise uma música ou artista." : "Nenhum item encontrado.";
       return this.webError ? section : section.child(div().py(6).text_color(muted).child(empty));
     }
@@ -617,25 +622,45 @@ export default class SpotifyMini extends View {
     const section = v_flex().flex_1().min_h(0).px(18).py(8).gap(5);
     if (this.saving) return this.favoriteMenu(section);
     if (this.page !== "pins") return this.online(section);
-    const tabs = div().text_size(14).child("Playlists fixadas");
-    section.child(row().justify_between().child(tabs)
-      .child(button("edit", this.editing ? "Cancelar" : "+ Fixar", cx => this.edit(cx, !this.editing)).p(5)));
+    const grid = !!shared(gridKey);
+    const tabs = row().gap(4).child(div().text_size(14).child("Playlists fixadas")).child(div().flex_1());
+    if (!this.editing) {
+      for (const [mode, label] of [[false, "Lista"], [true, "Grade"]]) {
+        const choice = button("pins-" + label, label, () => setShared(gridKey, mode)).px(8).py(4);
+        tabs.child(grid === mode ? choice.bg("#19372c").text_color(green) : choice.text_color(muted));
+      }
+    }
+    section.child(tabs.child(button("edit", this.editing ? "Cancelar" : "+ Fixar", cx => this.edit(cx, !this.editing)).p(5)));
     if (this.editing) {
       for (const input of [this.name, this.link]) section.child(row().h(31).px(8).rounded(5).bg("#15171a")
         .child(Input.new(input).flex_1().text_color(white)));
       return section.child(row().justify_between().child(div().text_color("#ffc197").text_size(11).child(this.note))
         .child(button("save-pin", "Salvar", cx => this.save(cx)).rounded(14).px(14).py(5).bg(green).text_color("#0a1911")));
     }
-    const list = v_flex().id("pins").flex_1().min_h(0).overflow_y_scrollbar();
-    if (!pins().length) list.child(div().py(9).text_color(muted).child("Use + Fixar para adicionar uma playlist."));
-    pins().forEach(({ id, name }) => {
-      const badge = this.thumbnail(this.pinArt.get(id), true);
-      list.child(row().h(39).flex_shrink_0()
-        .child(button(id, row().gap(10).child(badge).child(div().w(321).truncate().child(name)),
-          cx => this.send(cx, "play:playlist:" + id), "Reproduzir · Botão direito para abrir no Spotify")
-          .on_mouse_down("right", (_, cx) => this.send(cx, "spotify:playlist:" + id))
-          .flex_1().justify_start().p(3))
-        .child(button("remove-" + id, "−", () => setShared(pinsKey, pins().filter(p => p.id !== id)), "Desafixar").size(24)));
+    const list = v_flex().id(grid ? "pins-grid" : "pins").flex_1().min_h(0).overflow_y_scrollbar();
+    const saved = pins();
+    if (!saved.length) list.child(div().py(9).text_color(muted).child("Use + Fixar para adicionar uma playlist."));
+    let line;
+    saved.forEach(({ id, name }, index) => {
+      if (!grid || index % 5 === 0) {
+        line = row().h(grid ? 69 : 39).gap(grid ? 5 : 0).flex_shrink_0();
+      }
+      const badge = this.thumbnail(this.pinArt.get(id), true, grid ? 44 : 32);
+      const remove = button("remove-" + id, "−", () => setShared(pinsKey, pins().filter(p => p.id !== id)),
+        "Desafixar " + name).size(grid ? 18 : 24).text_color(muted);
+      const play = content => button(id, content, cx => this.send(cx, "play:playlist:" + id),
+        name + " · Reproduzir · Botão direito para abrir no Spotify")
+        .on_mouse_down("right", (_, cx) => this.send(cx, "spotify:playlist:" + id));
+      if (grid) {
+        const tile = v_flex().items_center().gap(3).child(badge)
+          .child(div().w(72).truncate().text_center().text_size(11).child(name));
+        line.child(div().relative().w(77).child(play(tile).w(77).py(2))
+          .child(div().absolute().top_0().right_0().rounded(9).bg("#17191c").child(remove)));
+      } else {
+        line.child(play(row().gap(10).child(badge).child(div().w(321).truncate().child(name)))
+          .flex_1().justify_start().p(3)).child(remove);
+      }
+      if (!grid || index % 5 === 4 || index === saved.length - 1) list.child(line);
     });
     return section.child(list);
   }

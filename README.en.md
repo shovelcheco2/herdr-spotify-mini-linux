@@ -14,6 +14,7 @@ Connect Spotify Premium to [search, manage the queue and switch devices](#option
 
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
+- Listen on this PC in your browser without Spotify Desktop
 - See the current track, artist, album, cover and playback progress
 - Identify tracks and playlists by their covers in the queue, search results, history, library and pinned playlists
 - Pause playback, skip tracks and adjust volume
@@ -40,7 +41,7 @@ Run `./instalar.sh --remover` to uninstall. This backs up the mod under `data/sp
 
 ### Requirements
 
-Tested on Ubuntu 26.04.1 with Herdr 0.1.21, Spotify Desktop, system Python 3, PyGObject and curl. Only local mode requires Spotify Desktop in the same graphical session as Herdr.
+Tested on Ubuntu 26.04.1 with Herdr 0.1.21, Spotify Desktop, system Python 3, PyGObject and curl. Only MPRIS mode requires Spotify Desktop in the same graphical session as Herdr.
 
 ## Usage
 
@@ -56,15 +57,27 @@ Click the equalizer or track title to open the panel. Search for Spotify Mini in
 
 ### Playlists
 
+In **Fixadas**, choose **Lista** or **Grade**. The grid fits five playlists per row. Hover over a cover to see its full name. Herdr remembers your choice across sessions.
+
 Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist. Right-click to open it in Spotify or click **−** to unpin it. With an account connected, left-click to play on the active device. In local mode, if Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
 
 In local mode, if Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
 
 ### Playback and remote control
 
-With your account connected, start playback on your phone, TV or another Spotify Connect player. The panel header shows the active device. The bar, shortcuts and panel follow device changes within a few seconds. Use **Dispositivos** to transfer playback. The mod itself does not play audio.
+With your account connected, start playback on your phone, TV or another Spotify Connect player. The panel header shows the active device. The bar, shortcuts and panel follow device changes within a few seconds. Use **Dispositivos** to transfer playback.
 
 Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repetir** cycles through repeating the playlist, repeating one track and turning repeat off. Available controls depend on the device. Without an account connection, the mod uses the local client’s controls.
+
+### Listen on this PC
+
+1. [Connect a Premium account](#optional-queue) and open **Dispositivos → Tocar neste PC**.
+2. On first use, authorize playback in the browser with the same Spotify account you use in Herdr. The mod reuses your Client ID.
+3. In the **Spotify Mini** tab, click **Tocar neste PC** to enable audio and transfer playback. If nothing is playing, select a track or playlist in Herdr.
+
+Audio plays in your default browser through the [Spotify Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk). Keep the tab open even if you close the panel. Use **Dispositivos** to transfer playback elsewhere. Closing the tab ends the player. Use the button in Herdr to reopen it.
+
+The browser must support protected content. If initialization fails, check Widevine and content blockers. Remote control remains available without activating browser playback.
 
 ### Account features
 
@@ -126,6 +139,8 @@ OAuth with PKCE requests the following [Spotify permissions](https://developer.s
 - `user-library-read`, `user-library-modify`
 - `playlist-read-private`, `playlist-read-collaborative`
 - `user-read-recently-played`
+
+**Tocar neste PC** also requests `streaming`, `user-read-email` and `user-read-private`. The mod does not query your email. A local page uses a temporary port on `127.0.0.1` and a single-use key to start the session. It passes a short-lived access token to the SDK. The refresh token stays in the keyring. Herdr saves the playlist view preference in `shared.json`.
 
 The Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. The mod contacts Spotify directly.
 
