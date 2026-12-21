@@ -30,6 +30,57 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(web.run('disconnect'), {'connected': False})
         self.vault.clear.assert_called_once()
 
+    @patch('player.call')
+    def test_remote_without_desktop(self, local):
+        self.fetch.return_value = dict(device=dict(name='Projetor', supports_volume=True, volume_percent=64),
+                                       is_playing=True, progress_ms=23000, repeat_state='context', shuffle_state=False,
+                                       item=dict(name='Mar', artists=[dict(name='Sol')], duration_ms=173612,
+                                                 uri=self.uri, album=dict(name='Dia', images=[dict(url='cover')])))
+        state = player.run('bar')
+        self.assertEqual([state[k] for k in ('device', 'volume', 'position', 'length', 'duration', 'artist',
+                                             'title', 'art', 'repeat', 'url')],
+                         ['Projetor', 64, 23, 173, 173612, 'Sol', 'Mar', 'cover', 'Playlist', self.uri])
+        self.assertTrue(state['connected'] and state['playing'] and state['seekable'])
+        self.fetch.return_value = {}
+        self.assertEqual(player.run('bar'), dict(connected=True, active=False))
+        local.assert_not_called()
+
+    def test_remote_limits(self):
+        self.fetch.return_value = dict(device=dict(name='TV', supports_volume=False, volume_percent=0),
+                                       actions=dict(disallows=dict(seeking=True, toggling_shuffle=True)),
+                                       item=dict(name='Episódio', show=dict(publisher='Rádio'), duration_ms=12000),
+                                       shuffle_state=True, progress_ms=None)
+        state = player.run('bar')
+        self.assertEqual(state['artist'], 'Rádio')
+        self.assertFalse(state['seekable'])
+        self.assertIsNone(state['volume'])
+        self.assertIsNone(state['shuffle'])
+        self.fetch.return_value = dict(device=dict(is_restricted=True), item=None, repeat_state='track')
+        state = player.run('bar')
+        self.assertTrue(state['restricted'])
+        self.assertIsNone(state['repeat'])
+
+    def test_remote_commands(self):
+        for action, expected in [('next', 'next'), ('previous', 'previous'), ('pause', 'pause'), ('play', 'play'),
+                                 ('volume:0', 'volume?volume_percent=0'), ('seek:42', 'seek?position_ms=42'),
+                                 ('shuffle:false', 'shuffle?state=false'), ('repeat:context', 'repeat?state=context')]:
+            self.assertEqual(player.run('web:control:' + action), dict(connected=True))
+            req = self.fetch.call_args.args[0]
+            self.assertEqual(req.method, 'POST' if action in ('next', 'previous') else 'PUT')
+            self.assertEqual(req.full_url, web.PLAYER + '/' + expected)
+        self.fetch.reset_mock()
+        for action in ('volume:101', 'seek:-1', 'repeat:true', 'next:extra', 'shuffle:on'):
+            self.assertIn('error', web.run('control:' + action))
+        self.fetch.assert_not_called()
+
+    @patch('player.call')
+    def test_remote_error_does_not_switch_device(self, local):
+        self.fetch.side_effect = HTTPError('', 429, '', {'Retry-After': '95'}, None)
+        self.assertEqual(player.run('bar')['retry'], 95)
+        self.fetch.side_effect = OSError()
+        self.assertIn('error', player.run('bar'))
+        local.assert_not_called()
+
     def test_items(self):
         self.fetch.return_value = {'queue': [
             dict(uri=self.uri, name='Farol', artists=[{'name': 'A'}, {'name': 'B'}], duration_ms=179999),

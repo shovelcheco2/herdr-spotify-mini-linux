@@ -8,9 +8,9 @@
 
 An unofficial Linux port of [Spotify Mini](https://github.com/stefanoginella/herdr-powertools/blob/main/docs/spotify-mini.md) from [Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools), originally developed by [Stefano Ginella](https://github.com/stefanoginella).
 
-Control Spotify Desktop from the bottom bar in Herdr. The original runs on macOS. This independent implementation uses MPRIS over D-Bus on Linux. The interface is in Brazilian Portuguese.
+Control Spotify from the bottom bar in Herdr. Connect your account to follow the active Spotify Connect device even when Spotify Desktop is closed. Without an account connection, the mod controls the local app over MPRIS. The interface is in Brazilian Portuguese.
 
-The basic controls need no extra sign-in. Connect Spotify Premium to [search, manage the queue and switch devices](#optional-queue) inside Herdr.
+Connect Spotify Premium to [search, manage the queue and switch devices](#optional-queue) inside Herdr.
 
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
@@ -39,7 +39,7 @@ Run `./instalar.sh --remover` to uninstall. This backs up the mod under `data/sp
 
 ### Requirements
 
-Tested on Ubuntu 26.04.1 with Herdr 0.1.21, Spotify Desktop, system Python 3, PyGObject and curl. Run Herdr and Spotify in the same graphical session. Playback control stays local even in remote spaces.
+Tested on Ubuntu 26.04.1 with Herdr 0.1.21, Spotify Desktop, system Python 3, PyGObject and curl. Only local mode requires Spotify Desktop in the same graphical session as Herdr.
 
 ## Usage
 
@@ -55,13 +55,15 @@ Click the equalizer or track title to open the panel. Search for Spotify Mini in
 
 ### Playlists
 
-Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist. Right-click to open it in Spotify or click **−** to unpin it. If Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
+Click **+ Fixar**, enter a name and paste a Spotify playlist URL or URI. Saving the same playlist updates its name. Click the name to play the playlist. Right-click to open it in Spotify or click **−** to unpin it. With an account connected, left-click to play on the active device. In local mode, if Spotify is closed, the click opens the playlist in the app and you may need to start playback there.
 
-If Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
+In local mode, if Spotify takes focus just after playback starts, the mod minimizes its window so you can return to Herdr. Spotify may appear briefly. This requires Spotify running under X11 or XWayland and libwnck (`gir1.2-wnck-3.0` on Ubuntu). Right-clicks are unaffected.
 
-### Desktop playback
+### Playback and remote control
 
-Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repetir** cycles through repeating the playlist, repeating one track and turning repeat off. These controls depend on MPRIS support in the desktop client and work without extra sign-in.
+With your account connected, start playback on your phone, TV or another Spotify Connect player. The panel header shows the active device. The bar, shortcuts and panel follow device changes within a few seconds. Use **Dispositivos** to transfer playback. The mod itself does not play audio.
+
+Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repetir** cycles through repeating the playlist, repeating one track and turning repeat off. Available controls depend on the device. Without an account connection, the mod uses the local client’s controls.
 
 ### Account features
 
@@ -97,7 +99,7 @@ Account features require Spotify Premium, a browser, a Secret Service keyring an
 
 If you connected on 0.2.0, use **Conta → Desconectar** and sign in again to grant the new permissions.
 
-Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. The top controls still operate the local desktop client.
+Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. If you connected on 0.3.0, your existing authorization still works.
 
 **Clicking a track starts it on the account’s active device**, which may be another device. This can replace the current playback sequence. The API does not guarantee a jump that preserves the rest of the queue. Episodes, local files and unavailable items are view-only.
 
@@ -113,7 +115,7 @@ Without a connected account, use the heart menu to open the current track in Spo
 
 ## Data
 
-The mod reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
+With an account connected, the mod periodically checks playback through the Web API while enabled, even when the panel is closed. Without an account, it reads playback information over the session bus. Opening the panel may fetch artwork from `i.scdn.co`. The eight most recent covers are cached under `data/spotify-mini/art` in the Herdr directory. Playlist names and IDs are stored in `shared.json` without sharing parameters. Local controls require no tokens.
 
 OAuth with PKCE requests the following [Spotify permissions](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
 

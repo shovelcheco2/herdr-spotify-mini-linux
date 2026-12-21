@@ -20,7 +20,15 @@ with TemporaryDirectory() as folder:
         this.tracks = [{title: "Teste", artist: "Artista", seconds: 100,
                         uri: "spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}];
     """
-    for mode in ['this.page = "queue";', queue, 'this.page = "search";',
+    remote = """
+        Object.assign(this.song, {connected: true, device: "Projetor", duration: 334000, blocked: {skipping_next: true}});
+        for (const [action, expected] of [["Next", null], ["Previous", "previous"], ["PlayPause", "pause"],
+          ["seek:1000", "seek:333999"], ["+", "volume:70"], ["shuffle", "shuffle:true"], ["repeat", "repeat:context"]])
+          if (remoteAction(this.song, action) !== expected) throw Error(action);
+        this.song.restricted = true;
+        if (remoteAction(this.song, "PlayPause")) throw Error("Dispositivo restrito");
+    """
+    for mode in [remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
                  'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', '']:
         fixture = """
         this.song = { active: true, playing: true, shuffle: false, repeat: "None", seekable: true, volume: 60, title: "Teste",

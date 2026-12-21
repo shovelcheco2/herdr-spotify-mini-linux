@@ -184,10 +184,15 @@ def run(action):
             action = 'queue'
         return dict(connected=True, **dispatch(action, vault, session))
     except HTTPError as error:
+        if error.code == 429:
+            delay = (error.headers or {}).get('Retry-After', '30')
+            return dict(connected=connected, error='Limite do Spotify atingido. Tente mais tarde.',
+                        retry=int(delay) if delay.isdigit() else 30)
+        if error.code == 403 and action.startswith('control:'):
+            return dict(connected=True, error='O Spotify não permitiu esse controle no aparelho ativo.')
         message = {401: 'Acesso expirado. Desconecte e reconecte.',
                    403: 'Confira o Premium e reconecte em Conta para liberar o acesso.',
-                   404: 'Inicie a reprodução em um dispositivo Spotify.',
-                   429: 'Limite do Spotify atingido. Tente mais tarde.'}.get(error.code, 'Spotify indisponível.')
+                   404: 'Inicie a reprodução em um dispositivo Spotify.'}.get(error.code, 'Spotify indisponível.')
     except Problem as error:
         message = str(error)
     except GLib.Error:
@@ -197,11 +202,60 @@ def run(action):
     return dict(connected=connected or action == 'disconnect', error=message)
 
 
+def playback(data):
+    device = data.get('device') or {}
+    if not device:
+        return dict(active=False)
+    item = data.get('item') or {}
+    album = item.get('album') or item.get('show') or {}
+    images = item.get('images') or album.get('images') or []
+    artist = ', '.join(a['name'] for a in item.get('artists') or [])
+    blocked = (data.get('actions') or {}).get('disallows') or {}
+    restricted = device.get('is_restricted', False)
+    playing = data.get('is_playing', False)
+    duration = item.get('duration_ms') or 0
+    repeat = {'off': 'None', 'context': 'Playlist', 'track': 'Track'}.get(data.get('repeat_state'))
+    if restricted or (blocked.get('toggling_repeat_context') and blocked.get('toggling_repeat_track')):
+        repeat = None
+    return dict(active=True, playing=playing, device=device.get('name') or device.get('type'),
+                restricted=restricted, blocked=blocked, title=item.get('name') or '',
+                artist=artist or album.get('publisher') or '', album=album.get('name') or '',
+                url=item.get('uri') or '', art=images[0]['url'] if images else '',
+                seekable=bool(duration and not restricted and not blocked.get('seeking')),
+                position=(data.get('progress_ms') or 0) // 1000, length=duration // 1000, duration=duration,
+                volume=device.get('volume_percent') if device.get('supports_volume') and not restricted else None,
+                shuffle=None if restricted or blocked.get('toggling_shuffle') else data.get('shuffle_state'),
+                repeat=repeat)
+
+
+def control(send, action):
+    cmd, _, value = action.partition(':')
+    if action in ('next', 'previous'):
+        send('/me/player/' + action, 'POST')
+    elif action in ('play', 'pause'):
+        send('/me/player/' + action, 'PUT')
+    elif cmd == 'seek' and re.fullmatch('[0-9]{1,10}', value):
+        send('/me/player/seek', 'PUT', position_ms=int(value))
+    elif cmd == 'volume' and re.fullmatch('[0-9]{1,3}', value) and int(value) <= 100:
+        send('/me/player/volume', 'PUT', volume_percent=int(value))
+    elif cmd == 'shuffle' and value in ('true', 'false'):
+        send('/me/player/shuffle', 'PUT', state=value)
+    elif cmd == 'repeat' and value in ('off', 'track', 'context'):
+        send('/me/player/repeat', 'PUT', state=value)
+    else:
+        raise Problem('Comando inválido.')
+    return {}
+
+
 def dispatch(action, vault, session):
     def send(path, method='GET', body=None, **params):
         return api(vault, session, path, method, body, **params)
 
     cmd, _, value = action.partition(':')
+    if cmd == 'state':
+        return playback(send('/me/player', additional_types='episode'))
+    if cmd == 'control':
+        return control(send, value)
     if cmd == 'account':
         return {}
     if cmd == 'queue':

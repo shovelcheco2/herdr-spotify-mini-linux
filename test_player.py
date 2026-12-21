@@ -10,6 +10,11 @@ import player
 
 
 class PlayerTests(unittest.TestCase):
+    def setUp(self):
+        local = patch('spotify_web.run', return_value={'connected': False})
+        local.start()
+        self.addCleanup(local.stop)
+
     @patch('player.call')
     def test_metadata(self, call):
         call.return_value = [{'PlaybackStatus': 'Playing', 'Position': 84000000, 'Volume': .6,

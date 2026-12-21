@@ -8,9 +8,9 @@
 
 Adaptação não oficial para Linux do [Spotify Mini](https://github.com/stefanoginella/herdr-powertools/blob/main/docs/spotify-mini.md) do [Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools), de [Stefano Ginella](https://github.com/stefanoginella).
 
-Controle o Spotify Desktop pela barra inferior do Herdr. Esta implementação independente usa MPRIS e D-Bus no Linux. A versão original funciona no macOS.
+Controle o Spotify pela barra inferior do Herdr. Com a conta conectada, o mod acompanha o aparelho ativo pelo Spotify Connect, mesmo com o Spotify Desktop fechado. Sem login adicional, controla o aplicativo local pelo MPRIS.
 
-Os controles básicos dispensam login adicional. Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenciar a fila e trocar de dispositivo](#fila-opcional) dentro do Herdr.
+Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenciar a fila e trocar de dispositivo](#fila-opcional) dentro do Herdr.
 
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
@@ -39,7 +39,7 @@ Para remover, rode `./instalar.sh --remover`. O instalador guarda uma cópia do 
 
 ### Requisitos
 
-Testado no Ubuntu 26.04.1 com Herdr 0.1.21, Spotify Desktop, Python 3 do sistema, PyGObject e curl. O Spotify e o Herdr precisam estar na mesma sessão gráfica. O controle continua local quando você trabalha em um espaço remoto.
+Testado no Ubuntu 26.04.1 com Herdr 0.1.21, Spotify Desktop, Python 3 do sistema, PyGObject e curl. Apenas o modo local requer o Spotify Desktop na mesma sessão gráfica do Herdr.
 
 ## Uso
 
@@ -55,13 +55,15 @@ Clique no equalizador ou no título para abrir o painel. A barra mostra os contr
 
 ### Playlists
 
-Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
+Clique em **+ Fixar**, informe um nome e cole o link ou a URI da playlist. Salvar o mesmo link atualiza o nome. Clique no nome para reproduzir a playlist. Use o botão direito para abrir a playlist no Spotify ou **−** para desafixar. Com a conta conectada, o clique esquerdo toca no aparelho ativo. No modo local, se o Spotify estiver fechado, o clique abre a playlist no aplicativo e pode ser necessário iniciar a reprodução lá.
 
-Se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
+No modo local, se o Spotify tomar o foco logo após o clique esquerdo, o mod minimiza a janela dele para voltar ao Herdr. O Spotify pode aparecer por um instante. Isso requer o Spotify em X11 ou XWayland e a biblioteca libwnck (`gir1.2-wnck-3.0` no Ubuntu). O clique direito continua abrindo a playlist normalmente.
 
-### Reprodução no computador
+### Reprodução e controle remoto
 
-Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Aleatório** alterna a ordem de reprodução. **Repetir** alterna entre repetir a lista, repetir a faixa e desligar. Esses controles dependem do suporte do cliente a MPRIS e funcionam sem login adicional.
+Com a conta conectada, inicie a música no celular, na TV ou em outro player compatível com Spotify Connect. O cabeçalho mostra o aparelho ativo. A barra, os atalhos e o painel acompanham a troca de aparelho em alguns segundos. Use **Dispositivos** para transferir a reprodução. O mod ainda não reproduz áudio por conta própria.
+
+Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Aleatório** alterna a ordem de reprodução. **Repetir** alterna entre repetir a lista, repetir a faixa e desligar. Os controles disponíveis dependem do aparelho. Sem conta conectada, o mod usa os recursos do cliente local.
 
 ### Recursos da conta
 
@@ -97,7 +99,7 @@ Para conectar sua conta, você precisa de Spotify Premium, navegador, cofre de s
 
 Se você conectou a conta na versão 0.2.0, use **Conta → Desconectar** e conecte novamente para autorizar as novas permissões.
 
-Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Os controles na parte superior continuam ligados ao Spotify local.
+Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Quem já conectou a conta na versão 0.3.0 pode continuar com a mesma autorização.
 
 **Clicar em uma música inicia essa faixa no dispositivo ativo da conta**, que pode ser outro aparelho. Isso pode substituir a sequência atual. A API não garante um salto que preserve o restante da fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
 
@@ -113,7 +115,7 @@ Sem conta conectada, use o coração para abrir a faixa no Spotify e salvá-la m
 
 ## Dados
 
-O mod lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
+Com a conta conectada, o mod consulta a reprodução periodicamente na Web API enquanto está ativo, mesmo com o painel fechado. Sem conta, lê a reprodução pelo D-Bus da sessão. Quando você abre o painel, pode buscar a capa em `i.scdn.co`. As oito capas mais recentes ficam em `data/spotify-mini/art` dentro da pasta do Herdr. As playlists ficam em `shared.json` como nomes e identificadores, sem os parâmetros de compartilhamento. Os controles locais dispensam tokens.
 
 A conexão usa OAuth com PKCE e solicita as seguintes [permissões do Spotify](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes)
 

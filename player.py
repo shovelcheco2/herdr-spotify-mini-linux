@@ -132,6 +132,11 @@ def run(action):
         return cover(action[4:])
     if action == 'wait':
         wait_change()
+    if action in ('bar', 'wait'):
+        from spotify_web import run as web
+        remote = web('state')
+        if remote['connected']:
+            return remote
     try:
         state = call(PROPS, 'GetAll', '(s)', PLAYER)[0]
     except GLib.Error as error:

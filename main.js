@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, SliderState, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay, props,
+import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay, props, run,
   setShared, shared, theme, window } from "herdr";
 import { button, clock, green, icon, Marquee, meter, muted, row, slider, white } from "./ui.js";
 
@@ -16,10 +16,43 @@ const itemUri = url => {
   return match ? "spotify:" + match[1] + ":" + match[2] : "";
 };
 
+const retryKey = "spotify-mini.retry";
+
+function remoteAction(s, action) {
+  if (s.restricted) return null;
+  const blocked = s.blocked || {};
+  if (action === "PlayPause") {
+    if (blocked[s.playing ? "pausing" : "resuming"]) return null;
+    return s.playing ? "pause" : "play";
+  }
+  if (action === "Previous") return blocked.skipping_prev ? null : "previous";
+  if (action === "Next") return blocked.skipping_next ? null : "next";
+  if (action === "shuffle" && s.shuffle != null) return "shuffle:" + !s.shuffle;
+  if (action === "repeat" && s.repeat) {
+    if (s.repeat === "None" && !blocked.toggling_repeat_context) return "repeat:context";
+    if (s.repeat !== "Track" && !blocked.toggling_repeat_track) return "repeat:track";
+    return "repeat:off";
+  }
+  if (action.startsWith("seek:") && s.seekable)
+    return "seek:" + Math.min(s.duration - 1, Math.round(Number(action.slice(5)) * s.duration / 1000));
+  if (s.volume != null) {
+    if (action.startsWith("volume:")) return action;
+    if (action === "+" || action === "-")
+      return "volume:" + Math.max(0, Math.min(100, s.volume + (action === "+" ? 10 : -10)));
+  }
+  return null;
+}
+
 async function request(action) {
+  if ((action === "bar" || action.startsWith("web:")) && !["web:disconnect", "web:account"].includes(action)
+      && shared(retryKey) > Date.now())
+    return { connected: true, error: "Limite do Spotify atingido. Tente mais tarde." };
   const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: action.startsWith("web:connect:") ? 220000 : 30000 });
   if (r.code) throw Error(r.stderr);
-  return JSON.parse(r.stdout);
+  const result = JSON.parse(r.stdout);
+  if (result.retry) setShared(retryKey, Date.now() + result.retry * 1000);
+  if (action === "web:disconnect") setShared(retryKey, null);
+  return result;
 }
 
 export default class SpotifyMini extends View {
@@ -92,7 +125,11 @@ export default class SpotifyMini extends View {
           const rev = this.revision;
           const song = await request(wait ? "wait" : "bar");
           if (rev === this.revision && !shared(offKey)) this.update(cx, song);
-          wait = true;
+          wait = !this.song.connected;
+          if (!wait) {
+            const delay = this.failed ? 30000 : this.song.playing ? (this.panel ? 4000 : 7000) : 12000;
+            await cx.sleep(Math.max(delay, (shared(retryKey) || 0) - Date.now()));
+          }
         } catch {
           this.failed = true;
           cx.notify();
@@ -106,7 +143,7 @@ export default class SpotifyMini extends View {
 
   update(cx, song) {
     this.song = song;
-    this.failed = false;
+    this.failed = !!song.error;
     this.received = Date.now();
     if (this.panel) {
       this.tick();
@@ -133,21 +170,45 @@ export default class SpotifyMini extends View {
 
   send(cx, action) {
     this.note = "";
+    const link = action.startsWith("spotify:") || action === "setup";
+    if (!link && !this.received) return;
+    if (!link && this.song.connected) {
+      if (action.startsWith("play:playlist:")) action = "web:" + action.slice(5);
+      else {
+        const control = remoteAction(this.song, action);
+        if (!control) return;
+        action = "web:control:" + control;
+      }
+    }
     const play = action.startsWith("play:") && this.song.active && window()?.active;
     const token = play ? {} : null;
     this.pendingPlay = token;
     cx.spawn(async cx => {
       try {
-        await request(action);
+        const result = await request(action);
+        if (result.error) {
+          notify({ title: "Spotify Mini", body: result.error, level: "error" });
+          return;
+        }
         if (play) this.keepFocus(cx, token);
-        if (action.startsWith("spotify:") || action === "setup") return;
-        await cx.sleep(200);
-        this.revision = (this.revision || 0) + 1;
-        this.update(cx, await request("bar"));
+        if (!link) await this.refresh(cx, action.startsWith("web:") ? 650 : 200);
       } catch {
         notify({ title: "Spotify Mini", body: "O Spotify não respondeu ao comando.", level: "error" });
       }
     });
+  }
+
+  async refresh(cx, delay) {
+    const revision = (this.revision || 0) + 1;
+    this.revision = revision;
+    await cx.sleep(delay);
+    if (revision !== this.revision || shared(offKey)) return;
+    if (this.panel && (this.song.connected || this.loading === "connect")) run("spotify-mini.atualizar");
+    const song = await request("bar");
+    if (revision === this.revision && !shared(offKey)) {
+      this.revision++;
+      this.update(cx, song);
+    }
   }
 
   keepFocus(cx, token) {
@@ -173,6 +234,15 @@ export default class SpotifyMini extends View {
         if (panel) closeOverlay(panel);
         this.song = {};
       } else this.watch(cx);
+    } else if (cmd === "atualizar") {
+      if (!shared(offKey)) cx.spawn(async cx => {
+        try {
+          await this.refresh(cx, 0);
+        } catch {
+          this.failed = true;
+          cx.notify();
+        }
+      });
     } else if (shared(offKey)) {
       notify({ title: "Spotify Mini", body: "Use Ativar ou desativar na paleta de comandos." });
     } else if (cmd === "nomes") {
@@ -219,6 +289,8 @@ export default class SpotifyMini extends View {
     const { playing, url } = this.song;
     const control = (cmd, asset, hint) => {
       const main = cmd === "play" && !compact;
+      if (cmd !== "salvar" && this.song.connected && !remoteAction(this.song, commands[cmd]))
+        return row().justify_center().size(compact ? 28 : main ? 44 : 33).text_color("#64716a").child(icon(asset, main ? 20 : 15));
       const b = button(cmd, icon(asset, main ? 20 : 15), cx => this.command(cx, cmd), hint)
         .size(compact ? 28 : main ? 44 : 33);
       if (cmd === "salvar") b.on_mouse_down("right", (_, cx) => this.command(cx, cmd));
@@ -258,9 +330,11 @@ export default class SpotifyMini extends View {
     const pos = this.seekTrack ? Math.round(this.progress.value() * s.length / 1000) : Math.min(elapsed, s.length || elapsed);
     const art = div().size(86).rounded(5).overflow_hidden().bg("#0b1712")
       .child(this.cover ? image(this.cover).size(86) : icon("disc", 86).text_color("#456358"));
+    const hint = s.error || (!this.received ? "Consultando reprodução…" : s.active ? "Escolha uma faixa" :
+      s.connected ? "Inicie a reprodução em um aparelho" : "Abra o Spotify para começar");
     const info = v_flex().gap(6)
       .child(this.title.render(s.title || "Spotify", 310, 22))
-      .child(this.artist.render(s.artist || (s.active ? "Escolha uma faixa" : "Abra o Spotify para começar"), 310, 15).text_color("#d1e7db"))
+      .child(this.artist.render(s.artist || hint, 310, 15).text_color("#d1e7db"))
       .child(div().w(310).truncate().text_color(muted).child(s.album || ""));
     const progress = s.seekable && s.length ? slider(this.progress) : div().flex_1().h(3).rounded(2).bg("#445c4d")
       .child(div().h(3).rounded(2).bg("#b7e8c8").w((s.length ? pos / s.length * 100 : 0) + "%"));
@@ -271,6 +345,9 @@ export default class SpotifyMini extends View {
 
   transport() {
     const bar = row().h(61).px(18).gap(13).bg("#101b17").flex_shrink_0();
+    if (!this.received) return bar;
+    if (!this.song.active && this.song.connected)
+      return bar.child(button("choose", "Escolher dispositivo", cx => this.openPage(cx, "devices")).text_color(green).p(6));
     if (!this.song.active) return bar.child(button("start", "Abrir Spotify ↗", cx => this.send(cx, "spotify:search")).text_color(green).p(6));
     bar.child(this.controls(false));
     if (this.song.volume != null) bar.child(row().flex_1().gap(12).text_color(muted)
@@ -306,8 +383,9 @@ export default class SpotifyMini extends View {
       try {
         let result = await request("web:" + action);
         const message = result.message;
+        if (!result.error && (result.played || /^(playlist:|transfer:|connect:|disconnect$)/.test(action)))
+          await this.refresh(cx, message ? 650 : 0);
         if ((result.played && this.page === "queue") || (message && action.startsWith("transfer:"))) {
-          await cx.sleep(700);
           result = await request("web:" + this.page);
         }
         this.connected = result.connected;
@@ -484,10 +562,11 @@ export default class SpotifyMini extends View {
 
   render() {
     if (!this.panel) return this.bar();
-    const status = this.failed ? "Sem conexão" : this.song.playing ? "Tocando agora" : this.song.title ? "Pausado" : "Em espera";
+    const status = this.failed ? "Sem conexão" : this.song.restricted ? "Só leitura" : this.song.playing ? "Tocando agora" : this.song.title ? "Pausado" : "Em espera";
+    const device = this.song.device ? status + " · " + this.song.device : status;
     const header = row().h(46).px(18).gap(11).bg("#101512")
       .child(icon("disc", 24)).child(div().text_size(17).font_weight(700).child("Spotify"))
-      .child(div().flex_1()).child(meter(this.song.playing)).child(div().text_color(muted).child(status))
+      .child(div().flex_1()).child(meter(this.song.playing)).child(div().max_w(226).truncate().text_color(muted).child(device))
       .child(button("close", "×", () => closeOverlay(this.panel), "Fechar").size(23));
     const modes = row().gap(7).px(18).h(32).bg("#101b17").text_size(12).flex_shrink_0();
     if (this.song.shuffle != null) modes.child(button("shuffle", "Aleatório", cx => this.send(cx, "shuffle"))
