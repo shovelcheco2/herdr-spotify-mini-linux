@@ -16,7 +16,14 @@ with TemporaryDirectory() as folder:
         shutil.copy(name, path)
     src = Path('main.js').read_text().replace('this.panel = props()?.overlay;', 'this.panel = "teste";')
     queue = """
-        this.page = "queue"; this.connected = true;
+        if (this.page !== "queue") throw Error("Aba inicial");
+        this.connected = true;
+        this.positions = [1];
+        const order = ["a", "b", "c", "b", "d"];
+        for (const [after, shift] of [[order, 0], [["b", "c", "b", "d"], 1], [["c", "b", "d"], 2],
+          [["b", "d"], 3], [["a", "c", "b"], -1]])
+          if (queueShift(order, after, 3) !== shift) throw Error("Avanço incorreto");
+        if (queueShift(["a", "a", "b"], ["a", "b"], 1) !== 1) throw Error("Faixa repetida");
         this.tracks = [{title: "Teste", artist: "Artista", seconds: 100,
                         uri: "spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}];
     """
@@ -36,7 +43,7 @@ with TemporaryDirectory() as folder:
         if (remoteAction(this.song, "PlayPause")) throw Error("Dispositivo restrito");
     """
     for mode in [remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
-                 'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', '']:
+                 'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', 'this.page = "pins";']:
         fixture = """
         this.song = { active: true, playing: true, shuffle: false, repeat: "None", seekable: true, volume: 60, title: "Teste",
           position: 84, length: 334, url: "spotify:track:1234567890123456789012" };

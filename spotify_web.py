@@ -265,7 +265,11 @@ def dispatch(action, vault, session):
     if cmd == 'account':
         return {}
     if cmd == 'queue':
-        return dict(items=items(send('/me/player/queue')))
+        data = send('/me/player/queue')
+        entries = data.get('queue') or []
+        order = [(entry or {}).get('uri') for entry in [data.get('currently_playing'), *entries]]
+        positions = [i for i, entry in enumerate(entries, 1) if entry]
+        return dict(items=items(data), order=order, positions=positions)
     if cmd == 'history':
         history = send('/me/player/recently-played', limit=50)
         return dict(items=items({'queue': [x.get('track') for x in history.get('items', []) if x]}))

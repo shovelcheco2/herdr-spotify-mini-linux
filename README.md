@@ -88,7 +88,7 @@ Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Alea
 
 ### Fila opcional
 
-A aba **Fila** mostra as próximas músicas da conta, com artista e duração. O Spotify Desktop continua funcionando pelo MPRIS mesmo que você nunca conecte a conta ao mod.
+Com a conta conectada, o painel abre na aba **Fila**. Sem conta, abre em **Fixadas**.
 
 Para conectar sua conta, você precisa de Spotify Premium, navegador, cofre de senhas compatível com Secret Service e libsecret para Python (`gir1.2-secret-1` no Ubuntu). Cada pessoa configura seu próprio [app pessoal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 
@@ -101,7 +101,9 @@ Se você conectou a conta na versão 0.2.0, use **Conta → Desconectar** e cone
 
 Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Quem já conectou a conta na versão 0.3.0 pode continuar com a mesma autorização.
 
-**Clicar em uma música inicia essa faixa no dispositivo ativo da conta**, que pode ser outro aparelho. Isso pode substituir a sequência atual. A API não garante um salto que preserve o restante da fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
+**Na Fila, clique para avançar até a música escolhida.** O Mini usa o botão Próxima e confere cada avanço. Assim, a reprodução segue na fila atual, inclusive com o aleatório ligado. Saltos longos podem levar alguns segundos e você pode ouvir trechos das músicas intermediárias. Se a fila mudar ou o Spotify não confirmar o avanço, o Mini para de enviar comandos.
+
+Em **Buscar** e **Histórico**, clicar em uma música inicia a faixa avulsa e pode substituir a sequência atual. Use **+** para adicioná-la à fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
 
 Para apagar o acesso salvo no computador, use **Conta → Desconectar** antes de remover o mod. Para revogar a autorização no Spotify, acesse [Aplicativos da conta](https://www.spotify.com/account/apps/). Se o acesso expirar, conecte novamente.
 

@@ -118,6 +118,16 @@ class QueueTests(unittest.TestCase):
         self.assertEqual([s['uri'] for s in songs[1:]], ['', ''])
         self.assertEqual(self.fetch.call_args.args[0].full_url, web.PLAYER + '/queue')
 
+    def test_queue_positions(self):
+        current = 'spotify:track:' + 'A' * 22
+        episode = 'spotify:episode:' + 'C' * 22
+        self.fetch.return_value = dict(currently_playing=dict(uri=current),
+                                       queue=[dict(uri=self.uri), None, dict(uri=episode), dict(uri=self.uri)])
+        queue = web.run('queue')
+        self.assertEqual(queue['order'], [current, self.uri, None, episode, self.uri])
+        self.assertEqual(queue['positions'], [1, 3, 4])
+        self.assertEqual([item['uri'] for item in queue['items']], [self.uri, '', self.uri])
+
     def test_selection(self):
         self.assertIn('error', web.run('select:spotify:track:bad'))
         self.fetch.assert_not_called()

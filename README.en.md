@@ -88,7 +88,7 @@ Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repeti
 
 ### Optional queue
 
-**Fila** shows upcoming music on your account, with artists and durations. Local Spotify Desktop controls work over MPRIS even if you never connect an account to the mod.
+The panel opens on **Fila** when your account is connected and on **Fixadas** otherwise.
 
 Account features require Spotify Premium, a browser, a Secret Service keyring and the libsecret Python bindings (`gir1.2-secret-1` on Ubuntu). Each user sets up their own [personal app](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 
@@ -101,7 +101,9 @@ If you connected on 0.2.0, use **Conta → Desconectar** and sign in again to gr
 
 Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. If you connected on 0.3.0, your existing authorization still works.
 
-**Clicking a track starts it on the account’s active device**, which may be another device. This can replace the current playback sequence. The API does not guarantee a jump that preserves the rest of the queue. Episodes, local files and unavailable items are view-only.
+**In Fila, click a track to skip to its position in the queue.** The Mini uses Next and checks each step so playback stays in the current queue, even with shuffle on. Longer jumps can take a few seconds and you may hear parts of intermediate tracks. If the queue changes or Spotify does not confirm a skip, the Mini stops sending commands.
+
+In **Buscar** and **Histórico**, clicking a track plays it on its own and can replace the current sequence. Use **+** to add it to the queue. Episodes, local files and unavailable items are view-only.
 
 To remove the stored authorization from your computer, choose **Conta → Desconectar** before uninstalling. To revoke access on Spotify, open [Account apps](https://www.spotify.com/account/apps/). Reconnect if authorization expires.
 

@@ -49,6 +49,16 @@ function trackChanged(before, after, action) {
     (action === "web:control:previous" && before.position > 5 && after.position <= 3);
 }
 
+function queueShift(before, after, steps) {
+  if (!before || !after || !before[steps]) return -1;
+  const end = Math.min(before.length, steps + 2);
+  for (let shift = 0; shift <= steps; shift++) {
+    const expected = before.slice(shift, end);
+    if (expected.every((uri, i) => uri === after[i])) return shift;
+  }
+  return -1;
+}
+
 async function request(action) {
   if ((action === "bar" || action.startsWith("web:")) && !["web:disconnect", "web:account"].includes(action)
       && shared(retryKey) > Date.now())
@@ -71,7 +81,8 @@ export default class SpotifyMini extends View {
     if (this.panel) {
       this.focus = cx.focus_handle();
       this.focus.focus();
-      this.page = "pins";
+      this.openSave = props()?.save;
+      this.page = this.openSave ? "pins" : "queue";
       this.tracks = [];
       this.query = InputState.new({ placeholder: "Música ou artista" });
       this.query.on("submit", (_, cx) => this.search(cx));
@@ -96,7 +107,6 @@ export default class SpotifyMini extends View {
         this.dragging = false;
         this.send(cx, "volume:" + Math.round(value));
       });
-      this.openSave = props()?.save;
     }
     if (checking()) return;
     if (!this.panel) {
@@ -106,6 +116,7 @@ export default class SpotifyMini extends View {
       });
     } else {
       setShared(panelKey, this.panel);
+      if (!this.openSave) this.web(cx, "queue", true);
       cx.timer.every(1000, cx => {
         if (this.song.playing && window()?.visible) {
           this.tick();
@@ -117,6 +128,7 @@ export default class SpotifyMini extends View {
   }
 
   async close() {
+    this.closed = true;
     this.pendingPlay = null;
     if (this.panel && shared(panelKey) === this.panel) setShared(panelKey, null);
   }
@@ -148,11 +160,14 @@ export default class SpotifyMini extends View {
   }
 
   update(cx, song) {
+    const changed = this.song.url && song.url && this.song.url !== song.url;
     this.song = song;
     this.failed = !!song.error;
     this.received = Date.now();
     if (this.panel) {
       this.tick();
+      if (changed && this.page === "queue" && !this.loading && !this.saving && this.connected)
+        this.web(cx, "queue");
       if (this.openSave) {
         this.openSave = false;
         this.favorite(cx);
@@ -264,7 +279,7 @@ export default class SpotifyMini extends View {
     } else if (cmd === "abrir" || cmd === "salvar") {
       if (panel) closeOverlay(panel);
       openOverlay({ mod: "spotify-mini", kind: "dialog", width: 450, height: 554, props: { save: cmd === "salvar" } });
-    } else if (commands[cmd] && this.song.active) {
+    } else if (commands[cmd] && this.song.active && !this.remaining) {
       this.send(cx, commands[cmd]);
     }
     cx.notify();
@@ -384,14 +399,48 @@ export default class SpotifyMini extends View {
     cx.notify();
   }
 
-  web(cx, action) {
+  async advance(cx, steps) {
+    const device = this.song.device;
+    let queue = await request("web:queue");
+    const changed = "A fila mudou. Confira as próximas músicas.";
+    if (queue.error || !queue.connected) return queue;
+    if (queueShift(this.order, queue.order, steps) !== 0) return { ...queue, error: changed };
+    for (let left = steps; left > 0;) {
+      if (this.closed || shared(offKey)) return queue;
+      if ((device && this.song.device !== device) || this.song.restricted || this.song.blocked?.skipping_next)
+        return { ...queue, error: "Confira o aparelho ativo e os controles disponíveis." };
+      this.remaining = left;
+      cx.notify();
+      const before = queue.order;
+      const result = await request("web:control:next");
+      if (!result.connected || (result.error && !result.uncertain)) return result;
+      let shift = 0;
+      for (const delay of [250, 500, 900, 1500]) {
+        await cx.sleep(delay);
+        if (this.closed || shared(offKey)) return queue;
+        queue = await request("web:queue");
+        if (queue.error || !queue.connected) return queue;
+        shift = queueShift(before, queue.order, left);
+        if (shift > 0) break;
+      }
+      if (shift < 0) return { ...queue, error: changed };
+      if (!shift) return { ...queue, error: "O Spotify não confirmou o avanço. Confira a fila." };
+      left -= shift;
+    }
+    return queue;
+  }
+
+  web(cx, action, initial = false) {
     if (this.loading) return;
     this.loading = action.split(":")[0];
     this.webError = this.message = "";
     cx.notify();
     cx.spawn(async cx => {
       try {
-        let result = await request("web:" + action);
+        const advancing = action.startsWith("advance:");
+        let result = advancing ? await this.advance(cx, Number(action.slice(8))) : await request("web:" + action);
+        if (initial && !result.connected) this.page = "pins";
+        if (advancing && !this.closed) await this.refresh(cx, 0);
         const message = result.message;
         if (!result.error && (result.played || /^(playlist:|transfer:|connect:|disconnect$)/.test(action)))
           await this.refresh(cx, message ? 650 : 0);
@@ -404,6 +453,8 @@ export default class SpotifyMini extends View {
         if (action.startsWith("connect:") && result.connected) this.page = "queue";
         if (result.items) {
           this.tracks = result.items;
+          this.order = result.order;
+          this.positions = result.positions;
           this.more = result.more;
           if (action.startsWith("library:")) this.offset = Number(action.slice(8));
         }
@@ -420,6 +471,7 @@ export default class SpotifyMini extends View {
       } catch {
         this.webError = "Falha na conexão. Tente novamente.";
       } finally {
+        this.remaining = null;
         this.loading = "";
         cx.notify();
       }
@@ -454,7 +506,8 @@ export default class SpotifyMini extends View {
   online(section) {
     const page = this.page;
     if (this.loading) {
-      const text = this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
+      const text = this.remaining ? "Avançando na fila… " + (this.remaining === 1 ? "Falta uma faixa" : "Faltam " + this.remaining + " faixas") :
+        this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
       return section.child(div().py(10).text_color(muted).child(text));
     }
     if (this.webError || this.message)
@@ -484,7 +537,6 @@ export default class SpotifyMini extends View {
         page === "search" && !this.query.value().trim() ? "Pesquise uma música ou artista." : "Nenhum item encontrado.";
       return this.webError ? section : section.child(div().py(6).text_color(muted).child(empty));
     }
-    if (page === "queue") section.child(div().text_size(11).text_color(muted).child("Tocar no dispositivo ativo pode alterar a ordem da fila."));
     const list = v_flex().id("list-" + page + "-" + this.offset).flex_1().min_h(0).overflow_y_scrollbar();
     this.tracks.forEach((item, i) => {
       const { title, artist, seconds, uri, id } = item;
@@ -503,8 +555,10 @@ export default class SpotifyMini extends View {
       } else {
         const song = v_flex().w(305).child(div().truncate().child(title))
           .child(div().truncate().text_size(11).text_color(muted).child(artist));
-        line.child(uri ? button(key, song, cx => this.web(cx, "select:" + uri),
-          "Tocar no dispositivo ativo · Botão direito para abrir no Spotify").on_mouse_down("right", (_, cx) => this.send(cx, uri))
+        const action = page === "queue" ? "advance:" + this.positions[i] : "select:" + uri;
+        const hint = page === "queue" ? "Avançar até esta música" : "Tocar no dispositivo ativo";
+        line.child(uri ? button(key, song, cx => this.web(cx, action),
+          hint + " · Botão direito para abrir no Spotify").on_mouse_down("right", (_, cx) => this.send(cx, uri))
           .flex_1().justify_start().p(3) : song.text_color(muted));
         line.child(div().text_size(11).text_color(muted).child(clock(seconds)));
         if (uri) line.child(button("add-" + i, "+", cx => this.web(cx, "enqueue:" + uri),
