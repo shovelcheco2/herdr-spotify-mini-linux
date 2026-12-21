@@ -44,7 +44,12 @@ with TemporaryDirectory() as folder:
         setShared(pinsKey, Array.from({length: 12}, (_, i) => ({name: "Playlist " + i, id: String(i)})));
         if (!shared(gridKey)) throw Error("Preferência da grade");
     """
-    for mode in [grid, remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
+    blocked = """
+        this.page = "devices";
+        this.connected = this.authorized = true;
+        this.localError = "O Spotify não liberou o áudio para o spotifyd nesta conta.";
+    """
+    for mode in [blocked, grid, remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
                  'this.page = "devices"; this.connected = true;',
                  'this.page = "devices"; this.connected = this.authorized = this.running = true;', 'this.editing = true;', 'this.saving = true;', 'this.page = "pins";']:
         fixture = """

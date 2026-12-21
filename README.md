@@ -71,6 +71,8 @@ Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Alea
 
 ### Tocar neste PC
 
+**Compatibilidade da conta.** O Spotify impede a reprodução pelo librespot em algumas contas, mesmo com Premium. Se ocorrer o [erro de áudio documentado pelo projeto](https://github.com/librespot-org/librespot/issues/1649), o Mini encerra o receptor para impedir que ele pule músicas em sequência. O controle remoto de outros aparelhos continua disponível.
+
 1. [Conecte a conta Premium](#fila-opcional) e abra **Dispositivos → Autorizar este PC**.
 2. Na primeira vez, o Mini baixa o [spotifyd 0.4.2](https://github.com/Spotifyd/spotifyd/releases/tag/v0.4.2) e verifica o arquivo antes de instalar. Autorize o spotifyd no navegador com a mesma conta do Herdr. Confira as permissões solicitadas. Após a confirmação, feche a aba.
 3. Clique em **Tocar neste PC**. O Mini inicia o receptor em segundo plano e solicita a transferência. Se não houver música em andamento, escolha uma faixa ou playlist no Herdr.

@@ -431,6 +431,7 @@ def dispatch(action, vault, session):
             return dict(message='Autorização local removida.')
         data = send('/me/player/devices')
         return dict(authorized=local_player.credentials().is_file(), running=local_player.running(),
+                    localError=local_player.INCOMPATIBLE if local_player.failure().exists() else '',
                     items=[dict(id=d.get('id'), title=d['name'], kind=d['type'],
                                 active=d['is_active'], restricted=d['is_restricted'] or not d.get('id'))
                            for d in data.get('devices', [])])

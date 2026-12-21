@@ -21,6 +21,11 @@ ARCHIVES = {
 ROOT = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'herdr-spotify-mini'
 UNIT = 'herdr-spotify-mini.service'
 NAME = 'Spotify Mini · ' + platform.node()
+INCOMPATIBLE = 'O Spotify não liberou o áudio para o spotifyd nesta conta.'
+
+
+def failure():
+    return ROOT / ('audio-error-' + VERSION)
 
 
 def binary():
@@ -75,6 +80,7 @@ def forget():
     if ROOT.exists():
         stop()
         credentials().unlink(missing_ok=True)
+        failure().unlink(missing_ok=True)
 
 
 def options():
@@ -95,7 +101,26 @@ def authorize():
         raise Problem('Não foi possível autorizar o spotifyd. Confira a conta e a porta 8000.')
 
 
+def receive():
+    command = [str(binary()), *options(), '--no-daemon', '--device-name', NAME, '--device-type', 'computer',
+               '--backend', 'pulseaudio', '--no-audio-cache', '--disable-discovery', '--use-mpris=false',
+               '--volume-controller', 'soft-volume', '--initial-volume', '50']
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        for line in process.stdout:
+            if b'error audio key 0 1' in line or b'audio key error 0 1' in line:
+                # O receptor tenta a próxima faixa após a falha, mesmo sem receber áudio.
+                process.terminate()
+                failure().touch(mode=0o600)
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                return
+
+
 def start():
+    if failure().exists():
+        raise Problem(INCOMPATIBLE)
     if running():
         return
     if not credentials().is_file():
@@ -103,10 +128,7 @@ def start():
     install()
     command = ['systemd-run', '--user', '--quiet', '--collect', '--unit=' + UNIT,
                '--property=Type=exec', '--property=UMask=0077', '--property=StandardOutput=null',
-               '--property=StandardError=null', str(binary()), *options(), '--no-daemon',
-               '--device-name', NAME, '--device-type', 'computer', '--backend', 'pulseaudio',
-               '--no-audio-cache', '--disable-discovery', '--use-mpris=false',
-               '--volume-controller', 'soft-volume', '--initial-volume', '50']
+               '--property=StandardError=null', sys.executable, '-B', str(Path(__file__).resolve()), '--receber']
     if subprocess.run(command, capture_output=True).returncode:
         raise Problem('Confira o systemd do usuário e o PulseAudio ou PipeWire.')
 
@@ -121,13 +143,21 @@ def play(send):
             if device.get('name') != NAME or not device.get('id') or device.get('is_restricted'):
                 continue
             send('/me/player', 'PUT', {'device_ids': [device['id']], 'play': True})
+            for _ in range(12):
+                time.sleep(.25)
+                if failure().exists():
+                    raise Problem(INCOMPATIBLE)
+            if not running():
+                raise Problem('O player local parou ao tentar reproduzir.')
             return
     raise Problem('Player ainda ausente. Confira se autorizou a mesma conta e atualize Dispositivos.')
 
 
 if __name__ == '__main__':
     try:
-        if sys.argv[1:] == ['--instalar']:
+        if sys.argv[1:] == ['--receber']:
+            receive()
+        elif sys.argv[1:] == ['--instalar']:
             install()
             print(binary())
         elif sys.argv[1:] == ['--remover']:

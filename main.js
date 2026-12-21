@@ -447,10 +447,10 @@ export default class SpotifyMini extends View {
         const advancing = action.startsWith("advance:");
         let result = await request("web:" + action);
         if (initial && !result.connected) this.page = "pins";
-        if (advancing && result.error) {
+        if ((advancing || action === "local") && result.error) {
           const error = result.error;
           await this.refresh(cx, 0);
-          result = { ...await request("web:queue"), error };
+          result = { ...await request("web:" + this.page), error };
         }
         const message = result.message;
         if (!result.error && (result.played || /^(local$|local-stop$|local-forget$|playlist:|transfer:|connect:|disconnect$)/.test(action)))
@@ -464,6 +464,8 @@ export default class SpotifyMini extends View {
         if (action.startsWith("connect:") && result.connected) this.page = "queue";
         if (result.items) {
           if (this.page === "devices") {
+            this.localError = result.localError;
+            if (this.localError && action === "local") this.message = "";
             this.authorized = result.authorized;
             this.running = result.running;
           }
@@ -531,7 +533,7 @@ export default class SpotifyMini extends View {
         this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
       return section.child(div().py(10).text_color(muted).child(text));
     }
-    if (this.webError || this.message)
+    if ((this.webError || this.message) && !(page === "devices" && this.localError && this.localError === this.webError))
       section.child(div().text_size(11).text_color(this.webError ? "#ffc197" : green).child(this.webError || this.message));
     if (page === "search" && this.connected !== false) {
       section.child(row().gap(8).child(row().flex_1().h(30).px(8).rounded(5).bg("#15171a")
@@ -545,7 +547,7 @@ export default class SpotifyMini extends View {
     if (page !== "search") {
       const title = { queue: "Próximas músicas", devices: "Spotify Connect", history: "Ouvidas recentemente", library: "Playlists da conta" };
       const heading = row().justify_between().child(div().text_size(14).child(title[page]));
-      if (page === "devices") {
+      if (page === "devices" && !this.localError) {
         const label = this.authorized ? "Tocar neste PC" : "Autorizar este PC ↗";
         const action = this.authorized ? "local" : "local-auth";
         heading.child(button("local", label, cx => this.web(cx, action),
@@ -565,7 +567,8 @@ export default class SpotifyMini extends View {
         section.child(div().text_size(11).text_color(muted).child("O spotifyd é um cliente não oficial. O navegador só abre para autorizar."));
       else {
         const local = row().gap(6).text_size(11).text_color(muted);
-        local.child(div().flex_1().child(this.running ? "Player local ligado" : "Player local autorizado"));
+        const status = this.localError || (this.running ? "Player local ligado" : "Player local autorizado");
+        local.child(div().flex_1().text_color(this.localError ? "#ffc197" : muted).child(status));
         if (this.running) local.child(button("local-stop", "Encerrar", cx => this.web(cx, "local-stop")).p(4));
         section.child(local.child(button("local-forget", "Desvincular PC", cx => this.web(cx, "local-forget")).p(4)));
       }

@@ -37,6 +37,14 @@ class LocalPlayerTests(unittest.TestCase):
         self.assertEqual(local.binary().stat().st_mode & 0o777, 0o700)
         self.assertEqual(urlopen.call_count, 2)
 
+    @patch('local_player.subprocess.Popen')
+    def test_normal_playback(self, popen):
+        process = popen.return_value.__enter__.return_value
+        process.stdout = iter([b'[INFO] connected', b'[INFO] playing'])
+        local.receive()
+        process.terminate.assert_not_called()
+        self.assertFalse(local.failure().exists())
+
     @patch('local_player.running', return_value=False)
     def test_no_auto_authorization(self, running):
         with self.assertRaises(local.Problem):
@@ -67,6 +75,19 @@ class LocalPlayerTests(unittest.TestCase):
         local.start()
         args = run.call_args.args[0]
         self.assertEqual(args[:2], ['systemd-run', '--user'])
+        self.assertIn('--receber', args)
+
+    @patch('local_player.subprocess.Popen')
+    def test_stop_at_first_audio_error(self, popen):
+        process = popen.return_value.__enter__.return_value
+        process.stdout = iter([b'[INFO] connected', b'[ERROR] error audio key 0 1', b'next'])
+        local.receive()
+        process.terminate.assert_called_once()
+        self.assertEqual(next(process.stdout), b'next')
+        self.assertTrue(local.failure().exists())
+        with self.assertRaisesRegex(local.Problem, 'não liberou'):
+            local.start()
+        args = popen.call_args.args[0]
         for arg in ('--disable-discovery', '--no-audio-cache', '--use-mpris=false', '--no-daemon'):
             self.assertIn(arg, args)
         self.assertNotIn('authenticate', args)

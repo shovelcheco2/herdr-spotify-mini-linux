@@ -71,6 +71,8 @@ Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repeti
 
 ### Listen on this PC
 
+**Account compatibility.** Spotify prevents playback through librespot on some accounts, even with Premium. When the [documented audio error](https://github.com/librespot-org/librespot/issues/1649) occurs, the Mini stops the receiver to prevent repeated skips. Remote control of other devices remains available.
+
 1. [Connect a Premium account](#optional-queue) and open **Dispositivos → Autorizar este PC**.
 2. On first use, the Mini downloads [spotifyd 0.4.2](https://github.com/Spotifyd/spotifyd/releases/tag/v0.4.2) and verifies the archive before installation. Authorize spotifyd in the browser with the same account you use in Herdr. Review the requested permissions. Close the tab after confirmation.
 3. Click **Tocar neste PC**. The Mini starts the receiver in the background and requests a transfer. If nothing is playing, select a track or playlist in Herdr.
