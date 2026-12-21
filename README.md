@@ -14,7 +14,7 @@ Com Spotify Premium, você pode [conectar sua conta para buscar músicas, gerenc
 
 ![Painel com o progresso da faixa, volume e duas playlists fixadas](docs/janela.png)
 
-- Ouça neste PC pelo navegador sem abrir o Spotify Desktop
+- Ouça neste PC em segundo plano, sem navegador ou Spotify Desktop abertos
 - Veja música, artista, álbum, capa e duração
 - Reconheça as músicas e playlists pelas capas na Fila, na Busca, no Histórico, na Biblioteca e em Fixadas
 - Pause, mude de faixa e ajuste o volume
@@ -71,13 +71,15 @@ Clique ou arraste na barra de progresso para escolher um trecho da faixa. **Alea
 
 ### Tocar neste PC
 
-1. [Conecte a conta Premium](#fila-opcional) e abra **Dispositivos → Tocar neste PC**.
-2. Na primeira vez, autorize a reprodução no navegador com a mesma conta do Herdr. O mod reutiliza seu Client ID.
-3. Na aba **Spotify Mini**, clique em **Tocar neste PC** para liberar o áudio e transferir a reprodução. Se não houver música em andamento, escolha uma faixa ou playlist no Herdr.
+1. [Conecte a conta Premium](#fila-opcional) e abra **Dispositivos → Autorizar este PC**.
+2. Na primeira vez, o Mini baixa o [spotifyd 0.4.2](https://github.com/Spotifyd/spotifyd/releases/tag/v0.4.2) e verifica o arquivo antes de instalar. Autorize o spotifyd no navegador com a mesma conta do Herdr. Confira as permissões solicitadas. Após a confirmação, feche a aba.
+3. Clique em **Tocar neste PC**. O Mini inicia o receptor em segundo plano e solicita a transferência. Se não houver música em andamento, escolha uma faixa ou playlist no Herdr.
 
-O áudio sai pelo navegador padrão com o [Web Playback SDK do Spotify](https://developer.spotify.com/documentation/web-playback-sdk). Mantenha a aba aberta, mesmo se fechar o painel. Para ouvir em outro aparelho, use **Dispositivos**. Fechar a aba encerra o player. Para abrir outra vez, use o botão no Herdr.
+O receptor aparece no Spotify Connect como **Spotify Mini · nome do computador**. Fechar o painel mantém o áudio. **Encerrar** para o receptor e mantém a autorização. **Desvincular PC** também remove a credencial local do spotifyd. Para revogar a permissão no Spotify, use [Aplicativos da conta](https://www.spotify.com/account/apps/).
 
-O navegador precisa permitir conteúdo protegido. Se a aba indicar erro de inicialização, confira o Widevine e os bloqueadores do navegador. O controle remoto continua disponível sem ativar esse recurso.
+O [spotifyd](https://github.com/Spotifyd/spotifyd) é um cliente não oficial baseado no [librespot](https://github.com/librespot-org/librespot). O projeto librespot alerta que esse uso pode contrariar os termos do Spotify. A reprodução local é opcional e requer uma sessão de usuário com systemd e PulseAudio ou PipeWire com compatibilidade PulseAudio. Há pacotes para Linux x86_64, aarch64 e armv7l. A porta 8000 em 127.0.0.1 precisa estar livre durante o login.
+
+Para baixar o receptor na instalação, execute `./instalar.sh --player`. A instalação comum só baixa o receptor ao escolher **Autorizar este PC**. Não há serviço habilitado na inicialização do computador.
 
 ### Recursos da conta
 
@@ -140,9 +142,9 @@ A conexão usa OAuth com PKCE e solicita as seguintes [permissões do Spotify](h
 - `playlist-read-private`, `playlist-read-collaborative`
 - `user-read-recently-played`
 
-**Tocar neste PC** solicita também `streaming`, `user-read-email` e `user-read-private`. O mod não consulta seu e-mail. A página local usa uma porta temporária em `127.0.0.1` e uma chave de uso único para iniciar a sessão. Ela entrega ao SDK um token de acesso temporário. O token de renovação fica no cofre. O Herdr salva o modo de visualização das playlists em `shared.json`.
+O Client ID e os tokens da Web API ficam no cofre do Linux. A fila fica na memória. O Herdr guarda a preferência entre lista e grade em `shared.json`.
 
-O Client ID e os tokens ficam no cofre do Linux. A fila fica apenas na memória. O mod se comunica diretamente com o Spotify.
+O executável e a credencial do spotifyd ficam em `~/.local/share/herdr-spotify-mini` ou `$XDG_DATA_HOME/herdr-spotify-mini`. A credencial fica em `cache/oauth/credentials.json` com acesso restrito ao usuário. O Mini desativa a descoberta na rede local e o cache de áudio. Desconectar a conta ou desinstalar o mod também encerra o receptor e apaga a credencial local. O executável é distribuído pelo projeto spotifyd sob GPL-3.0 e baixado separadamente.
 
 ## Desenvolvimento
 

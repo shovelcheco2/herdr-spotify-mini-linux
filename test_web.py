@@ -157,12 +157,14 @@ class QueueTests(unittest.TestCase):
         self.addCleanup(network.stop)
         self.uri = 'spotify:track:' + 'B' * 22
 
-    def test_offline(self):
+    @patch('local_player.forget')
+    def test_offline(self, forget):
         self.vault.read.return_value = None
         self.assertEqual(player.run('web:queue'), {'connected': False})
         self.fetch.assert_not_called()
         self.assertEqual(web.run('disconnect'), {'connected': False})
         self.vault.clear.assert_called_once()
+        forget.assert_called_once()
 
     @patch('player.call')
     def test_remote_without_desktop(self, local):

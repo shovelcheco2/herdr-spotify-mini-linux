@@ -45,7 +45,8 @@ with TemporaryDirectory() as folder:
         if (!shared(gridKey)) throw Error("Preferência da grade");
     """
     for mode in [grid, remote, 'this.song = {connected: true, active: false};', 'this.page = "queue";', queue, 'this.page = "search";',
-                 'this.page = "devices"; this.connected = true;', 'this.editing = true;', 'this.saving = true;', 'this.page = "pins";']:
+                 'this.page = "devices"; this.connected = true;',
+                 'this.page = "devices"; this.connected = this.authorized = this.running = true;', 'this.editing = true;', 'this.saving = true;', 'this.page = "pins";']:
         fixture = """
         this.song = { active: true, playing: true, shuffle: false, repeat: "None", seekable: true, volume: 60, title: "Teste",
           position: 84, length: 334, url: "spotify:track:1234567890123456789012" };

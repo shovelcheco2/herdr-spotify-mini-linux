@@ -14,7 +14,7 @@ Connect Spotify Premium to [search, manage the queue and switch devices](#option
 
 ![Player showing playback progress, volume and two pinned playlists](docs/janela.png)
 
-- Listen on this PC in your browser without Spotify Desktop
+- Listen on this PC in the background without keeping a browser or Spotify Desktop open
 - See the current track, artist, album, cover and playback progress
 - Identify tracks and playlists by their covers in the queue, search results, history, library and pinned playlists
 - Pause playback, skip tracks and adjust volume
@@ -71,13 +71,15 @@ Click or drag the progress bar to seek. **Aleatório** toggles shuffle. **Repeti
 
 ### Listen on this PC
 
-1. [Connect a Premium account](#optional-queue) and open **Dispositivos → Tocar neste PC**.
-2. On first use, authorize playback in the browser with the same Spotify account you use in Herdr. The mod reuses your Client ID.
-3. In the **Spotify Mini** tab, click **Tocar neste PC** to enable audio and transfer playback. If nothing is playing, select a track or playlist in Herdr.
+1. [Connect a Premium account](#optional-queue) and open **Dispositivos → Autorizar este PC**.
+2. On first use, the Mini downloads [spotifyd 0.4.2](https://github.com/Spotifyd/spotifyd/releases/tag/v0.4.2) and verifies the archive before installation. Authorize spotifyd in the browser with the same account you use in Herdr. Review the requested permissions. Close the tab after confirmation.
+3. Click **Tocar neste PC**. The Mini starts the receiver in the background and requests a transfer. If nothing is playing, select a track or playlist in Herdr.
 
-Audio plays in your default browser through the [Spotify Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk). Keep the tab open even if you close the panel. Use **Dispositivos** to transfer playback elsewhere. Closing the tab ends the player. Use the button in Herdr to reopen it.
+The receiver appears on Spotify Connect as **Spotify Mini · computer name**. Closing the panel keeps playback running. **Encerrar** stops the receiver and retains authorization. **Desvincular PC** also removes the local spotifyd credential. To revoke access at Spotify, use [Account apps](https://www.spotify.com/account/apps/).
 
-The browser must support protected content. If initialization fails, check Widevine and content blockers. Remote control remains available without activating browser playback.
+[Spotifyd](https://github.com/Spotifyd/spotifyd) is an unofficial client based on [librespot](https://github.com/librespot-org/librespot). The librespot project warns that this use may conflict with Spotify’s terms. Optional playback on this PC requires a systemd user session and PulseAudio or PipeWire with PulseAudio compatibility. Packages are available for Linux x86_64, aarch64 and armv7l. Port 8000 on 127.0.0.1 must be available during login.
+
+Run `./instalar.sh --player` to download the receiver during installation. The standard installation downloads it only when you select **Autorizar este PC**. No service is enabled at boot.
 
 ### Account features
 
@@ -140,9 +142,9 @@ OAuth with PKCE requests the following [Spotify permissions](https://developer.s
 - `playlist-read-private`, `playlist-read-collaborative`
 - `user-read-recently-played`
 
-**Tocar neste PC** also requests `streaming`, `user-read-email` and `user-read-private`. The mod does not query your email. A local page uses a temporary port on `127.0.0.1` and a single-use key to start the session. It passes a short-lived access token to the SDK. The refresh token stays in the keyring. Herdr saves the playlist view preference in `shared.json`.
+The Web API Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. Herdr saves the list or grid preference in `shared.json`.
 
-The Client ID and tokens are stored in the Linux keyring. Queue contents stay in memory. The mod contacts Spotify directly.
+The spotifyd executable and credential live in `~/.local/share/herdr-spotify-mini` or `$XDG_DATA_HOME/herdr-spotify-mini`. The credential is stored in `cache/oauth/credentials.json` with access restricted to your user. The Mini disables local network discovery and audio caching. Disconnecting the account or uninstalling the mod also stops the receiver and removes its local credential. The spotifyd project distributes the executable separately under GPL-3.0.
 
 ## Development
 

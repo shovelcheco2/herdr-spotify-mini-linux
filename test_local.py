@@ -1,105 +1,110 @@
-import json
-import threading
-import time
+import io
+import tarfile
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
 import local_player as local
 import spotify_web as web
 
 
-class PlaybackTests(unittest.TestCase):
+class LocalPlayerTests(unittest.TestCase):
     def setUp(self):
-        self.vault = Mock()
-        self.session = dict(client='a' * 32, access='access', refresh='refresh', expires=time.time() + 3600,
-                            local='test-session')
-        self.vault.read.return_value = self.session
-        self.server = local.PlaybackServer(self.vault, self.session['local'])
-        self.initial = self.key = self.server.key
-        self.url = 'http://' + self.server.host
-        thread = threading.Thread(target=self.server.serve_forever, args=(.01,), daemon=True)
-        thread.start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        self.key = self.post('/start')['key']
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = patch.object(local, 'ROOT', Path(folder.name))
+        root.start()
+        self.addCleanup(root.stop)
 
-    def post(self, path, **headers):
-        fields = {'Authorization': 'Bearer ' + self.key, 'Origin': self.url, **headers}
-        with urlopen(Request(self.url + path, headers=fields, method='POST'), timeout=3) as response:
-            return json.load(response)
+    @patch('local_player.platform.machine', return_value='x86_64')
+    @patch('local_player.urlopen')
+    def test_verified_install(self, urlopen, machine):
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode='w:gz') as bundle:
+            member = tarfile.TarInfo('spotifyd')
+            member.size = 4
+            bundle.addfile(member, io.BytesIO(b'test'))
+        data = archive.getvalue()
+        urlopen.side_effect = [io.BytesIO(data), io.BytesIO(data)]
+        with self.assertRaises(local.Problem):
+            local.install()
+        self.assertFalse(local.binary().exists())
+        with patch.dict(local.ARCHIVES, x86_64=local.hashlib.sha256(data).hexdigest()):
+            local.install()
+            local.install()
+        self.assertEqual(local.binary().read_bytes(), b'test')
+        self.assertEqual(local.binary().stat().st_mode & 0o777, 0o700)
+        self.assertEqual(urlopen.call_count, 2)
 
-    def test_only_session_can_read_token(self):
-        with urlopen(self.url, timeout=3) as response:
-            page = response.read()
-            self.assertNotIn(self.key.encode(), page)
-            self.assertNotIn(b'__NONCE__', page)
-            self.assertIn("frame-ancestors 'none'", response.headers['Content-Security-Policy'])
-            self.assertEqual(response.headers['Cache-Control'], 'no-store')
-        for fields in [dict(Authorization='Bearer ' + self.initial), dict(Authorization='Bearer invalid'), dict(Origin='null'), dict(Host='other.example')]:
-            with self.assertRaises(HTTPError) as error:
-                self.post('/token', **fields)
-            self.assertEqual(error.exception.code, 403)
-            error.exception.close()
-        self.vault.read.assert_not_called()
-        self.assertEqual(self.post('/token'), {'access': 'access'})
+    @patch('local_player.running', return_value=False)
+    def test_no_auto_authorization(self, running):
+        with self.assertRaises(local.Problem):
+            local.start()
 
-    @patch('local_player.exchange')
-    def test_renew(self, exchange):
-        self.session['expires'] = 0
-        exchange.return_value = dict(access='new', refresh='next', expires=time.time() + 3600)
-        self.assertEqual(self.post('/token'), {'access': 'new'})
-        self.assertEqual(self.post('/token'), {'access': 'new'})
-        exchange.assert_called_once()
-        self.assertEqual(self.vault.write.call_args.args[0]['local'], 'test-session')
+    @patch('local_player.shutil.which', return_value='/usr/bin/systemd-run')
+    @patch('local_player.subprocess.run')
+    def test_login_is_separate(self, run, which):
+        local.binary().touch()
+        def login(args, **kwargs):
+            self.assertEqual(args[1], 'authenticate')
+            self.assertEqual(kwargs['umask'], 0o077)
+            local.credentials().parent.mkdir()
+            local.credentials().touch()
+            return Mock(returncode=0)
+        run.side_effect = login
+        local.authorize()
+        run.assert_called_once()
+        self.assertTrue(local.credentials().is_file())
 
-    @patch('local_player.api')
-    def test_transfer_by_explicit_action(self, api):
-        self.post('/ping')
-        self.post('/token')
-        with self.assertRaises(HTTPError) as error:
-            self.post('/transfer', **{'X-Device': 'bad/id'})
-        error.exception.close()
-        api.assert_not_called()
-        self.post('/transfer', **{'X-Device': 'id-pc'})
-        api.assert_called_once_with(self.vault, self.session, '/me/player', 'PUT',
-                                    {'device_ids': ['id-pc'], 'play': True})
-        self.post('/end')
-        self.assertEqual(self.server.deadline, 0)
+    @patch('local_player.running', return_value=False)
+    @patch('local_player.subprocess.run')
+    def test_start_private_service(self, run, running):
+        local.binary().touch()
+        local.credentials().parent.mkdir(parents=True)
+        local.credentials().touch()
+        run.return_value.returncode = 0
+        local.start()
+        args = run.call_args.args[0]
+        self.assertEqual(args[:2], ['systemd-run', '--user'])
+        for arg in ('--disable-discovery', '--no-audio-cache', '--use-mpris=false', '--no-daemon'):
+            self.assertIn(arg, args)
+        self.assertNotIn('authenticate', args)
 
-    def test_logout_revokes_access(self):
-        self.vault.read.return_value = None
-        with self.assertRaises(HTTPError) as error:
-            self.post('/token')
-        self.assertEqual(error.exception.code, 401)
-        error.exception.close()
-        self.assertEqual(self.server.deadline, 0)
+    @patch('local_player.time.sleep')
+    @patch('local_player.running', return_value=True)
+    def test_wait_for_right_device(self, running, sleep):
+        send = Mock(side_effect=[dict(devices=[dict(id='a', name='TV')]),
+                                 dict(devices=[dict(id='b', name=local.NAME)]), {}])
+        local.play(send)
+        send.assert_called_with('/me/player', 'PUT', {'device_ids': ['b'], 'play': True})
+        self.assertEqual(send.call_count, 3)
 
+    @patch('local_player.time.sleep')
+    @patch('local_player.running', return_value=True)
+    def test_no_transfer_when_unavailable(self, running, sleep):
+        send = Mock(return_value=dict(devices=[dict(id='a', name=local.NAME, is_restricted=True)]))
+        with self.assertRaises(local.Problem):
+            local.play(send)
+        self.assertTrue(all(call.args == ('/me/player/devices',) for call in send.call_args_list))
 
-class AuthorizationTests(unittest.TestCase):
-    @patch('local_player.launch', return_value='Aberto')
-    @patch('spotify_web.authorize')
+    @patch('local_player.stop')
+    def test_unlink_only_own_credentials(self, stop):
+        local.credentials().parent.mkdir(parents=True)
+        local.credentials().touch()
+        local.binary().touch()
+        local.forget()
+        stop.assert_called_once()
+        self.assertFalse(local.credentials().exists())
+        self.assertTrue(local.binary().exists())
+
     @patch('spotify_web.Vault')
-    def test_only_local_playback_needs_streaming(self, vault, authorize, launch):
-        client = 'a' * 32
-        vault.return_value.read.return_value = dict(client=client)
-        web.run('account')
-        authorize.assert_not_called()
-        authorize.return_value = dict(client=client, access='test')
-        self.assertEqual(web.run('local')['message'], 'Aberto')
-        authorize.assert_called_once_with(client, web.SCOPES + ' ' + web.LOCAL_SCOPES)
-        self.assertNotIn('streaming', web.SCOPES)
-        vault.return_value.read.return_value = vault.return_value.write.call_args.args[0]
-        web.run('local')
-        self.assertEqual(launch.call_count, 2)
-        self.assertEqual(authorize.call_count, 1)
-
-    @patch('local_player.launch')
-    @patch('spotify_web.authorize', side_effect=web.Problem('Cancelado'))
-    @patch('spotify_web.Vault')
-    def test_cancel_preserves_remote_session(self, vault, authorize, launch):
-        vault.return_value.read.return_value = dict(client='a' * 32)
-        self.assertEqual(web.run('local'), dict(connected=True, error='Cancelado'))
-        vault.return_value.write.assert_not_called()
-        launch.assert_not_called()
+    @patch('local_player.authorize')
+    @patch('local_player.play')
+    def test_auth_does_not_transfer(self, play, authorize, vault):
+        vault.return_value.read.return_value = {'client': 'test'}
+        self.assertIn('message', web.run('local-auth'))
+        authorize.assert_called_once()
+        play.assert_not_called()
+        self.assertIn('message', web.run('local'))
+        play.assert_called_once()

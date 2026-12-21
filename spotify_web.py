@@ -14,7 +14,6 @@ from gi.repository import Gio, GLib
 CALLBACK = 'http://127.0.0.1:43821/callback'
 SCOPES = ('user-read-playback-state user-modify-playback-state user-read-recently-played '
           'user-library-read user-library-modify playlist-read-private playlist-read-collaborative')
-LOCAL_SCOPES = 'streaming user-read-email user-read-private'
 TOKEN = 'https://accounts.spotify.com/api/token'
 API = 'https://api.spotify.com/v1'
 PLAYER = API + '/me/player'
@@ -96,7 +95,7 @@ class Loopback(HTTPServer):
         pass
 
 
-def authorize(client, scopes=SCOPES):
+def authorize(client):
     if not re.fullmatch('[0-9a-fA-F]{32}', client):
         raise Problem('Confira o Client ID no painel do Spotify.')
     verifier = secrets.token_urlsafe(64)
@@ -109,7 +108,7 @@ def authorize(client, scopes=SCOPES):
         server.state = secrets.token_urlsafe(32)
         server.code = None
         query = urlencode(dict(client_id=client, response_type='code', redirect_uri=CALLBACK,
-                               state=server.state, scope=scopes, code_challenge=challenge,
+                               state=server.state, scope=SCOPES, code_challenge=challenge,
                                code_challenge_method='S256'))
         Gio.AppInfo.launch_default_for_uri('https://accounts.spotify.com/authorize?' + query, None)
         deadline = time.monotonic() + 180
@@ -179,6 +178,8 @@ def run(action):
     try:
         vault = Vault()
         if action == 'disconnect':
+            from local_player import forget
+            forget()
             vault.clear()
             return dict(connected=False)
         if action.startswith('connect:'):
@@ -189,13 +190,6 @@ def run(action):
         if not session:
             return dict(connected=False)
         connected = True
-        if action == 'local':
-            from local_player import launch
-            if not session.get('local'):
-                session = authorize(session['client'], SCOPES + ' ' + LOCAL_SCOPES)
-                session['local'] = secrets.token_urlsafe(24)
-                vault.write(session)
-            return dict(connected=True, message=launch())
         if action.startswith('connect:'):
             action = 'queue'
         return dict(connected=True, **dispatch(action, vault, session))
@@ -421,9 +415,23 @@ def dispatch(action, vault, session):
         return dict(items=[dict(id=p['id'], title=p['name'], art=artwork(p)) for p in data.get('items', [])
                            if p and re.fullmatch('[A-Za-z0-9]{22}', p.get('id') or '')],
                     more=bool(data.get('next')))
-    if cmd == 'devices':
+    if action in ('local-auth', 'local', 'local-stop', 'local-forget', 'devices'):
+        import local_player
+        if action == 'local-auth':
+            local_player.authorize()
+            return dict(message='Autorizado. Pode fechar a aba e clicar em Tocar neste PC.')
+        if action == 'local':
+            local_player.play(send)
+            return dict(message='Reprodução solicitada neste PC.')
+        if action == 'local-stop':
+            local_player.stop()
+            return dict(message='Player local encerrado.')
+        if action == 'local-forget':
+            local_player.forget()
+            return dict(message='Autorização local removida.')
         data = send('/me/player/devices')
-        return dict(items=[dict(id=d.get('id'), title=d['name'], kind=d['type'],
+        return dict(authorized=local_player.credentials().is_file(), running=local_player.running(),
+                    items=[dict(id=d.get('id'), title=d['name'], kind=d['type'],
                                 active=d['is_active'], restricted=d['is_restricted'] or not d.get('id'))
                            for d in data.get('devices', [])])
     if cmd == 'transfer' and re.fullmatch('[A-Za-z0-9._:-]{1,256}', value):
