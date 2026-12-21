@@ -49,21 +49,11 @@ function trackChanged(before, after, action) {
     (action === "web:control:previous" && before.position > 5 && after.position <= 3);
 }
 
-function queueShift(before, after, steps) {
-  if (!before || !after || !before[steps]) return -1;
-  const end = Math.min(before.length, steps + 2);
-  for (let shift = 0; shift <= steps; shift++) {
-    const expected = before.slice(shift, end);
-    if (expected.every((uri, i) => uri === after[i])) return shift;
-  }
-  return -1;
-}
-
 async function request(action) {
   if ((action === "bar" || action.startsWith("web:")) && !["web:disconnect", "web:account"].includes(action)
       && shared(retryKey) > Date.now())
     return { connected: true, error: "Limite do Spotify atingido. Tente mais tarde." };
-  const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: action.startsWith("web:connect:") ? 220000 : 30000 });
+  const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/spotify-mini/player.py", action], { on: null, timeout: /^web:(connect|advance):/.test(action) ? 220000 : 30000 });
   if (r.code) throw Error(r.stderr);
   const result = JSON.parse(r.stdout);
   if (result.retry) setShared(retryKey, Date.now() + result.retry * 1000);
@@ -128,7 +118,6 @@ export default class SpotifyMini extends View {
   }
 
   async close() {
-    this.closed = true;
     this.pendingPlay = null;
     if (this.panel && shared(panelKey) === this.panel) setShared(panelKey, null);
   }
@@ -279,7 +268,7 @@ export default class SpotifyMini extends View {
     } else if (cmd === "abrir" || cmd === "salvar") {
       if (panel) closeOverlay(panel);
       openOverlay({ mod: "spotify-mini", kind: "dialog", width: 450, height: 554, props: { save: cmd === "salvar" } });
-    } else if (commands[cmd] && this.song.active && !this.remaining) {
+    } else if (commands[cmd] && this.song.active && this.loading !== "advance") {
       this.send(cx, commands[cmd]);
     }
     cx.notify();
@@ -375,7 +364,7 @@ export default class SpotifyMini extends View {
       return bar.child(button("choose", "Escolher dispositivo", cx => this.openPage(cx, "devices")).text_color(green).p(6));
     if (!this.song.active) return bar.child(button("start", "Abrir Spotify ↗", cx => this.send(cx, "spotify:search")).text_color(green).p(6));
     bar.child(this.controls(false));
-    if (this.song.volume != null) bar.child(row().flex_1().gap(12).text_color(muted)
+    if (this.song.volume != null && this.loading !== "advance") bar.child(row().flex_1().gap(12).text_color(muted)
       .child("Volume").child(slider(this.volume)).child(div().w(36).child(Math.round(this.volume.value()) + "%")));
     return bar;
   }
@@ -399,37 +388,6 @@ export default class SpotifyMini extends View {
     cx.notify();
   }
 
-  async advance(cx, steps) {
-    const device = this.song.device;
-    let queue = await request("web:queue");
-    const changed = "A fila mudou. Confira as próximas músicas.";
-    if (queue.error || !queue.connected) return queue;
-    if (queueShift(this.order, queue.order, steps) !== 0) return { ...queue, error: changed };
-    for (let left = steps; left > 0;) {
-      if (this.closed || shared(offKey)) return queue;
-      if ((device && this.song.device !== device) || this.song.restricted || this.song.blocked?.skipping_next)
-        return { ...queue, error: "Confira o aparelho ativo e os controles disponíveis." };
-      this.remaining = left;
-      cx.notify();
-      const before = queue.order;
-      const result = await request("web:control:next");
-      if (!result.connected || (result.error && !result.uncertain)) return result;
-      let shift = 0;
-      for (const delay of [250, 500, 900, 1500]) {
-        await cx.sleep(delay);
-        if (this.closed || shared(offKey)) return queue;
-        queue = await request("web:queue");
-        if (queue.error || !queue.connected) return queue;
-        shift = queueShift(before, queue.order, left);
-        if (shift > 0) break;
-      }
-      if (shift < 0) return { ...queue, error: changed };
-      if (!shift) return { ...queue, error: "O Spotify não confirmou o avanço. Confira a fila." };
-      left -= shift;
-    }
-    return queue;
-  }
-
   web(cx, action, initial = false) {
     if (this.loading) return;
     this.loading = action.split(":")[0];
@@ -438,12 +396,16 @@ export default class SpotifyMini extends View {
     cx.spawn(async cx => {
       try {
         const advancing = action.startsWith("advance:");
-        let result = advancing ? await this.advance(cx, Number(action.slice(8))) : await request("web:" + action);
+        let result = await request("web:" + action);
         if (initial && !result.connected) this.page = "pins";
-        if (advancing && !this.closed) await this.refresh(cx, 0);
+        if (advancing && result.error) {
+          const error = result.error;
+          await this.refresh(cx, 0);
+          result = { ...await request("web:queue"), error };
+        }
         const message = result.message;
         if (!result.error && (result.played || /^(playlist:|transfer:|connect:|disconnect$)/.test(action)))
-          await this.refresh(cx, message ? 650 : 0);
+          await this.refresh(cx, message || result.played ? 650 : 0);
         if ((result.played && this.page === "queue") || (message && action.startsWith("transfer:"))) {
           result = await request("web:" + this.page);
         }
@@ -453,7 +415,7 @@ export default class SpotifyMini extends View {
         if (action.startsWith("connect:") && result.connected) this.page = "queue";
         if (result.items) {
           this.tracks = result.items;
-          this.order = result.order;
+          this.queueKey = result.key;
           this.positions = result.positions;
           this.more = result.more;
           if (action.startsWith("library:")) this.offset = Number(action.slice(8));
@@ -471,7 +433,6 @@ export default class SpotifyMini extends View {
       } catch {
         this.webError = "Falha na conexão. Tente novamente.";
       } finally {
-        this.remaining = null;
         this.loading = "";
         cx.notify();
       }
@@ -506,7 +467,7 @@ export default class SpotifyMini extends View {
   online(section) {
     const page = this.page;
     if (this.loading) {
-      const text = this.remaining ? "Avançando na fila… " + (this.remaining === 1 ? "Falta uma faixa" : "Faltam " + this.remaining + " faixas") :
+      const text = this.loading === "advance" ? "Avançando até a música…" :
         this.loading === "connect" ? "Autorize no navegador e volte ao Herdr." : "Aguarde…";
       return section.child(div().py(10).text_color(muted).child(text));
     }
@@ -555,7 +516,7 @@ export default class SpotifyMini extends View {
       } else {
         const song = v_flex().w(305).child(div().truncate().child(title))
           .child(div().truncate().text_size(11).text_color(muted).child(artist));
-        const action = page === "queue" ? "advance:" + this.positions[i] : "select:" + uri;
+        const action = page === "queue" ? "advance:" + this.positions[i] + ":" + this.queueKey : "select:" + uri;
         const hint = page === "queue" ? "Avançar até esta música" : "Tocar no dispositivo ativo";
         line.child(uri ? button(key, song, cx => this.web(cx, action),
           hint + " · Botão direito para abrir no Spotify").on_mouse_down("right", (_, cx) => this.send(cx, uri))

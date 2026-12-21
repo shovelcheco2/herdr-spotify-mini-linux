@@ -19,11 +19,7 @@ with TemporaryDirectory() as folder:
         if (this.page !== "queue") throw Error("Aba inicial");
         this.connected = true;
         this.positions = [1];
-        const order = ["a", "b", "c", "b", "d"];
-        for (const [after, shift] of [[order, 0], [["b", "c", "b", "d"], 1], [["c", "b", "d"], 2],
-          [["b", "d"], 3], [["a", "c", "b"], -1]])
-          if (queueShift(order, after, 3) !== shift) throw Error("Avanço incorreto");
-        if (queueShift(["a", "a", "b"], ["a", "b"], 1) !== 1) throw Error("Faixa repetida");
+        this.queueKey = "teste";
         this.tracks = [{title: "Teste", artist: "Artista", seconds: 100,
                         uri: "spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}];
     """

@@ -101,7 +101,7 @@ If you connected on 0.2.0, use **Conta → Desconectar** and sign in again to gr
 
 Start playback on the device you want to use. The queue loads when you open the tab, click **Atualizar** or select a track. If you connected on 0.3.0, your existing authorization still works.
 
-**In Fila, click a track to skip to its position in the queue.** The Mini uses Next and checks each step so playback stays in the current queue, even with shuffle on. Longer jumps can take a few seconds and you may hear parts of intermediate tracks. If the queue changes or Spotify does not confirm a skip, the Mini stops sending commands.
+**In Fila, click a track to skip to its position in the queue.** When the sequence matches the album or playlist, the Mini jumps directly to that position. Otherwise, including when shuffle is on, it mutes the device, skips through the queue and restores the volume. This can take a few seconds. If the device cannot confirm it is muted, the Mini cancels the jump. Selecting the next track needs no volume change.
 
 In **Buscar** and **Histórico**, clicking a track plays it on its own and can replace the current sequence. Use **+** to add it to the queue. Episodes, local files and unavailable items are view-only.
 

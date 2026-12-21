@@ -101,7 +101,7 @@ Se você conectou a conta na versão 0.2.0, use **Conta → Desconectar** e cone
 
 Inicie a reprodução no dispositivo desejado. A fila é consultada ao abrir a aba, ao clicar em **Atualizar** e após selecionar uma faixa. Quem já conectou a conta na versão 0.3.0 pode continuar com a mesma autorização.
 
-**Na Fila, clique para avançar até a música escolhida.** O Mini usa o botão Próxima e confere cada avanço. Assim, a reprodução segue na fila atual, inclusive com o aleatório ligado. Saltos longos podem levar alguns segundos e você pode ouvir trechos das músicas intermediárias. Se a fila mudar ou o Spotify não confirmar o avanço, o Mini para de enviar comandos.
+**Na Fila, clique para avançar até a música escolhida.** O Mini salta direto para a posição no álbum ou na playlist quando confirma a sequência. Nos demais casos, inclusive com o aleatório ligado, silencia o aparelho, avança pela fila e restaura o volume. Isso pode levar alguns segundos. Se o aparelho não confirmar o silêncio, o Mini cancela o salto. A próxima faixa pode ser selecionada sem alterar o volume.
 
 Em **Buscar** e **Histórico**, clicar em uma música inicia a faixa avulsa e pode substituir a sequência atual. Use **+** para adicioná-la à fila. Episódios, arquivos locais e itens indisponíveis aparecem apenas para consulta.
 

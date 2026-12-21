@@ -139,7 +139,7 @@ def api(vault, session, path, method='GET', body=None, **params):
     url = API + path + ('?' + urlencode(params) if params else '')
     for attempt in range(2):
         if attempt or session['expires'] <= time.time():
-            session = exchange(session['client'], grant_type='refresh_token', refresh_token=session['refresh'])
+            session.update(exchange(session['client'], grant_type='refresh_token', refresh_token=session['refresh']))
             vault.write(session)
         headers = {'Authorization': 'Bearer ' + session['access']}
         data = None
@@ -253,6 +253,124 @@ def control(send, action):
     return {}
 
 
+def queue_order(data):
+    return [(entry or {}).get('uri') for entry in [data.get('currently_playing'), *(data.get('queue') or [])]]
+
+
+def queue_key(order):
+    return hashlib.sha256(json.dumps(order).encode()).hexdigest()
+
+
+def context_position(send, context, sequence, steps):
+    match = re.fullmatch(r'spotify:(album|playlist):([a-zA-Z0-9]{22})', context)
+    if not match:
+        return None
+    kind, identifier = match.groups()
+    path = f'/albums/{identifier}/tracks' if kind == 'album' else f'/playlists/{identifier}/items'
+    tracks = []
+    for offset in range(0, 250, 50):
+        try:
+            page = send(path, limit=50, offset=offset)
+        except HTTPError as error:
+            if error.code in (400, 403, 404):
+                return None
+            raise
+        for entry in page.get('items') or []:
+            entry = entry or {}
+            if kind == 'playlist':
+                entry = entry.get('item') or entry.get('track') or {}
+            tracks.append(entry.get('uri'))
+        for start in range(len(tracks) - len(sequence) + 1):
+            if tracks[start:start + len(sequence)] == sequence:
+                return start + steps
+        if not page.get('next'):
+            break
+    return None
+
+
+def confirm_silence(send, device_id):
+    for delay in (.15, .3, .6, 1):
+        time.sleep(delay)
+        device = send('/me/player').get('device') or {}
+        if device.get('id') != device_id:
+            break
+        if device.get('volume_percent') == 0:
+            return
+    raise Problem('O aparelho não confirmou o silêncio. Salto cancelado.')
+
+
+def restore_volume(send, device_id, volume):
+    time.sleep(.4)
+    for delay in (1, 2, 0):
+        try:
+            send('/me/player/volume', 'PUT', volume_percent=volume, device_id=device_id)
+            return
+        except HTTPError as error:
+            if error.code == 429:
+                retry = (error.headers or {}).get('Retry-After', '5')
+                if not retry.isdigit() or int(retry) > 20:
+                    break
+                delay = max(delay, int(retry)) if delay else 0
+        except OSError:
+            pass
+        time.sleep(delay)
+    raise Problem(f'Confira o volume do aparelho. Não consegui restaurar os {volume}%.')
+
+
+def skip_muted(send, device, order, steps):
+    device_id = device.get('id')
+    volume = device.get('volume_percent')
+    if not device_id or volume is None or (volume and not device.get('supports_volume')):
+        raise Problem('Este aparelho não permite silenciar o salto. A fila foi mantida.')
+    deadline = time.monotonic() + 60
+    try:
+        if volume:
+            send('/me/player/volume', 'PUT', volume_percent=0, device_id=device_id)
+            confirm_silence(send, device_id)
+        previous = queue_order(send('/me/player/queue'))
+        if previous != order:
+            raise Problem('A fila mudou. Confira as próximas músicas.')
+        for index in range(1, steps + 1):
+            if time.monotonic() >= deadline:
+                raise Problem('O salto demorou demais. Confira a fila.')
+            send('/me/player/next', 'POST', device_id=device_id)
+            for delay in (.15, .35, .7, 1.2):
+                time.sleep(delay)
+                current = queue_order(send('/me/player/queue'))
+                expected = order[index:steps + 2]
+                if current[:len(expected)] == expected and current != previous:
+                    previous = current
+                    break
+            else:
+                raise Problem('O Spotify não confirmou a mudança de faixa. Confira a fila.')
+    finally:
+        if volume:
+            restore_volume(send, device_id, volume)
+
+
+def advance(send, steps, key):
+    state = send('/me/player')
+    device = state.get('device') or {}
+    order = queue_order(send('/me/player/queue'))
+    if (not 0 < steps < len(order) or queue_key(order) != key or not TRACK.fullmatch(order[steps] or '')
+            or (state.get('item') or {}).get('uri') != order[0]):
+        raise Problem('A fila mudou. Confira as próximas músicas.')
+    blocked = (state.get('actions') or {}).get('disallows') or {}
+    if not device or device.get('is_restricted') or blocked.get('skipping_next'):
+        raise Problem('Confira o dispositivo ativo.')
+    target = {'device_id': device['id']} if device.get('id') else {}
+    if steps == 1:
+        send('/me/player/next', 'POST', **target)
+        return
+    context = (state.get('context') or {}).get('uri') or ''
+    if not state.get('shuffle_state'):
+        position = context_position(send, context, order, steps)
+        if position is not None:
+            send('/me/player/play', 'PUT', {'context_uri': context, 'offset': {'position': position}}, **target)
+            return
+    skip_muted(send, device, order, steps)
+
+
 def dispatch(action, vault, session):
     def send(path, method='GET', body=None, **params):
         return api(vault, session, path, method, body, **params)
@@ -267,9 +385,13 @@ def dispatch(action, vault, session):
     if cmd == 'queue':
         data = send('/me/player/queue')
         entries = data.get('queue') or []
-        order = [(entry or {}).get('uri') for entry in [data.get('currently_playing'), *entries]]
+        order = queue_order(data)
         positions = [i for i, entry in enumerate(entries, 1) if entry]
-        return dict(items=items(data), order=order, positions=positions)
+        return dict(items=items(data), key=queue_key(order), positions=positions)
+    if cmd == 'advance' and re.fullmatch('[0-9]{1,3}:[0-9a-f]{64}', value):
+        steps, key = value.split(':')
+        advance(send, int(steps), key)
+        return dict(played=True)
     if cmd == 'history':
         history = send('/me/player/recently-played', limit=50)
         return dict(items=items({'queue': [x.get('track') for x in history.get('items', []) if x]}))

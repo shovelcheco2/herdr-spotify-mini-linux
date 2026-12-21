@@ -40,6 +40,112 @@ class PlayerResponseTests(unittest.TestCase):
         connection.assert_called_once()
 
 
+@patch('spotify_web.time.sleep', return_value=None)
+class AdvanceTests(unittest.TestCase):
+    def setUp(self):
+        self.order = ['spotify:track:' + letter * 22 for letter in 'ABCBD']
+        self.context = 'spotify:album:' + 'X' * 22
+        self.volume = 65
+        self.device = dict(id='tv', supports_volume=True)
+        self.writes = []
+        self.index = 0
+        self.shuffle = False
+        self.ignore_volume = False
+        self.fail_next = False
+
+    def send(self, path, method='GET', body=None, **params):
+        if path == '/me/player':
+            return dict(device=dict(self.device, volume_percent=self.volume), shuffle_state=self.shuffle,
+                        item=dict(uri=self.order[self.index]), context=dict(uri=self.context))
+        if path == '/me/player/queue':
+            return dict(currently_playing=dict(uri=self.order[self.index]),
+                        queue=[dict(uri=x) for x in self.order[self.index + 1:]])
+        if path.startswith('/albums/'):
+            return dict(items=[dict(uri=x) for x in self.order])
+        if path.startswith('/playlists/'):
+            return dict(items=[dict(item=dict(uri=x)) for x in self.order])
+        self.assertEqual(params['device_id'], 'tv')
+        self.writes.append((path.split('/')[-1], params.get('volume_percent', body)))
+        if path == '/me/player/volume' and not self.ignore_volume:
+            self.volume = params['volume_percent']
+        if path == '/me/player/next':
+            if self.fail_next:
+                raise TimeoutError()
+            self.index += 1
+        return {}
+
+    def jump(self, steps=3):
+        web.advance(self.send, steps, web.queue_key(self.order))
+
+    def test_direct_position_in_context(self, sleep):
+        for kind in ['album', 'playlist']:
+            self.context = 'spotify:' + kind + ':' + 'X' * 22
+            self.writes.clear()
+            self.jump()
+            self.assertEqual(self.writes, [('play', dict(context_uri=self.context, offset=dict(position=3)))])
+
+    def test_manual_item_after_target_stays_in_queue(self, sleep):
+        def mixed(path, *args, **kwargs):
+            if path.startswith('/albums/'):
+                return dict(items=[dict(uri=x) for x in self.order[:-1]])
+            return self.send(path, *args, **kwargs)
+        web.advance(mixed, 2, web.queue_key(self.order))
+        self.assertEqual(self.writes, [('volume', 0), ('next', None), ('next', None), ('volume', 65)])
+
+    def test_restore_after_connection_recovers(self, sleep):
+        def unstable(path, *args, **kwargs):
+            if path == '/me/player/volume' and kwargs['volume_percent'] and self.fail_next:
+                self.fail_next = False
+                raise TimeoutError()
+            return self.send(path, *args, **kwargs)
+        self.fail_next = True
+        self.volume = 0
+        web.restore_volume(unstable, 'tv', 65)
+        self.assertEqual(self.volume, 65)
+
+    def test_next_without_volume_control(self, sleep):
+        self.device['supports_volume'] = False
+        self.jump(1)
+        self.assertEqual(self.writes, [('next', None)])
+
+    def test_shuffle_silent_and_restore(self, sleep):
+        self.shuffle = True
+        self.jump()
+        self.assertEqual(self.writes, [('volume', 0)] + [('next', None)] * 3 + [('volume', 65)])
+        self.assertEqual(self.index, 3)
+
+    def test_no_unmuting_already_silent_player(self, sleep):
+        self.context = ''
+        self.volume = 0
+        self.jump()
+        self.assertEqual(self.writes, [('next', None)] * 3)
+
+    def test_no_audible_fallback(self, sleep):
+        self.context = ''
+        self.device['supports_volume'] = False
+        with self.assertRaises(web.Problem):
+            self.jump()
+        self.assertEqual(self.writes, [])
+        self.device['supports_volume'] = True
+        self.ignore_volume = True
+        with self.assertRaises(web.Problem):
+            self.jump()
+        self.assertEqual(self.index, 0)
+        self.assertEqual(self.volume, 65)
+
+    def test_restore_on_timeout(self, sleep):
+        self.context = ''
+        self.fail_next = True
+        with self.assertRaises(TimeoutError):
+            self.jump()
+        self.assertEqual(self.writes, [('volume', 0), ('next', None), ('volume', 65)])
+
+    def test_stale_queue(self, sleep):
+        with self.assertRaises(web.Problem):
+            web.advance(self.send, 3, web.queue_key(self.order[1:]))
+        self.assertEqual(self.writes, [])
+
+
 class QueueTests(unittest.TestCase):
     def setUp(self):
         store = patch('spotify_web.Vault')
@@ -124,7 +230,7 @@ class QueueTests(unittest.TestCase):
         self.fetch.return_value = dict(currently_playing=dict(uri=current),
                                        queue=[dict(uri=self.uri), None, dict(uri=episode), dict(uri=self.uri)])
         queue = web.run('queue')
-        self.assertEqual(queue['order'], [current, self.uri, None, episode, self.uri])
+        self.assertEqual(queue['key'], web.queue_key([current, self.uri, None, episode, self.uri]))
         self.assertEqual(queue['positions'], [1, 3, 4])
         self.assertEqual([item['uri'] for item in queue['items']], [self.uri, '', self.uri])
 
